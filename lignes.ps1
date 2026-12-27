@@ -324,9 +324,9 @@ public static class RapideLignes
         m.Lj = BitConverter.ToInt32(m.O, 12); m.Debut = 20 + m.Lj + 8; m.Tete = JsonNode.Parse(Encoding.UTF8.GetString(m.O, 20, m.Lj));
         var prims = m.Tete["meshes"][0]["primitives"].AsArray();
         m.Acc = I(prims[0]["attributes"]["POSITION"]);
-        if (prims.Any(p => I(p["attributes"]["POSITION"]) != m.Acc)) throw new Exception("aplanir : collision.glb n'a pas la forme attendue");
+        if (prims.Any(p => I(p["attributes"]["POSITION"]) != m.Acc)) throw new Exception(Path.GetFileName(glb) + " n'a pas la forme attendue");
         var a = m.Tete["accessors"][m.Acc]; var v = m.Tete["bufferViews"][I(a["bufferView"])];
-        if (v["byteStride"] != null && I(v["byteStride"]) != 12) throw new Exception("aplanir : collision.glb n'a pas la forme attendue");
+        if (v["byteStride"] != null && I(v["byteStride"]) != 12) throw new Exception(Path.GetFileName(glb) + " n'a pas la forme attendue");
         m.N = I(a["count"]); m.Depart = m.Debut + (v["byteOffset"] == null ? 0 : I(v["byteOffset"])) + (a["byteOffset"] == null ? 0 : I(a["byteOffset"]));
         m.P = new float[3 * m.N]; Buffer.BlockCopy(m.O, m.Depart, m.P, 0, 12 * m.N);
         return m;
@@ -468,6 +468,63 @@ public static class RapideLignes
         for (int i = 0; i < n; i++) axe.L[i][1] = ligne0[i];
         Remplacer(dir, maille, axe, cartes, 1, cle);
         return dit.ToArray();
+    }
+
+    // ---- l'horizon : une grille large (16 à 128 m), que le builder cache là où le sol la couvre en entier. Au moindre trou dans le
+    // sol à côté de la route, un de ses triangles reste, passe à travers la chaussée, et le builder refuse tout le mod. Ceux
+    // qui passent sous la route, ou au-dessus, descendent donc nettement sous elle ; on ne les y voit pas.
+    const double SousRoute = 2.5;   // m ; le builder regarde de 1 m sous la route à 6 m au-dessus
+    public static string[] Horizon(string dir)
+    {
+        string glb = Path.Combine(dir, "render", "vista.glb");
+        if (!File.Exists(glb)) return new string[0];
+        var m = Charger(glb);
+        var l = JsonNode.Parse(File.ReadAllBytes(Path.Combine(dir, "stage.json")))["road_line"].AsArray().Select(P).ToArray();
+        const double C = 64;
+        (int, int) Case(double x, double z) => ((int)Math.Floor(x / C), (int)Math.Floor(z / C));
+        var utile = new HashSet<(int, int)>();
+        foreach (var q in l) { var (a, b) = Case(q[0], q[2]); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) utile.Add((a + i, b + j)); }
+        var cases = new Dictionary<(int, int), List<(int A, int B, int C)>>();
+        foreach (var p in m.Tete["meshes"][0]["primitives"].AsArray())
+        {
+            var acc = m.Tete["accessors"][I(p["indices"])]; var v = m.Tete["bufferViews"][I(acc["bufferView"])]; var t = new int[I(acc["count"])];
+            if (I(acc["componentType"]) != 5125) throw new Exception("horizon : vista.glb n'a pas la forme attendue");
+            Buffer.BlockCopy(m.O, m.Debut + (v["byteOffset"] == null ? 0 : I(v["byteOffset"])) + (acc["byteOffset"] == null ? 0 : I(acc["byteOffset"])), t, 0, 4 * t.Length);
+            for (int k = 0; k + 2 < t.Length; k += 3)
+            {
+                int a = t[k], b = t[k + 1], c = t[k + 2];
+                var (x0, z0) = Case(Math.Min(m.P[3 * a], Math.Min(m.P[3 * b], m.P[3 * c])), Math.Min(m.P[3 * a + 2], Math.Min(m.P[3 * b + 2], m.P[3 * c + 2])));
+                var (x1, z1) = Case(Math.Max(m.P[3 * a], Math.Max(m.P[3 * b], m.P[3 * c])), Math.Max(m.P[3 * a + 2], Math.Max(m.P[3 * b + 2], m.P[3 * c + 2])));
+                for (int i = x0; i <= x1; i++) for (int j = z0; j <= z1; j++)
+                    if (utile.Contains((i, j))) { if (!cases.TryGetValue((i, j), out var q)) cases[(i, j)] = q = new List<(int, int, int)>(); q.Add((a, b, c)); }
+            }
+        }
+        var baisse = new Dictionary<int, double>(); int n = l.Length;
+        for (int i = 0; i < n; i++)
+        {
+            double[] u = l[Math.Max(0, i - 1)], w = l[Math.Min(n - 1, i + 1)];
+            double lon = Math.Max(1e-6, Math.Sqrt(Carre(w[0] - u[0]) + Carre(w[2] - u[2]))), tx = (w[0] - u[0]) / lon, tz = (w[2] - u[2]) / lon;
+            double large = (l[i].Length > 3 ? l[i][3] : 6) + 2;   // toute la largeur de chaque côté : la ligne n'est pas toujours au milieu
+            for (double o = -large; o <= large + 0.01; o += 0.5)
+            {
+                double x = l[i][0] - tz * o, z = l[i][2] + tx * o;
+                if (!cases.TryGetValue(Case(x, z), out var q)) continue;
+                foreach (var (a, b, c) in q)
+                {
+                    double ax = m.P[3 * a], az = m.P[3 * a + 2], bx = m.P[3 * b], bz = m.P[3 * b + 2], cx = m.P[3 * c], cz = m.P[3 * c + 2];
+                    double d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.Abs(d) < 1e-9) continue;
+                    double e = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, f = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+                    if (e < -1e-6 || f < -1e-6 || e + f > 1 + 1e-6) continue;
+                    double trop = e * m.P[3 * a + 1] + f * m.P[3 * b + 1] + (1 - e - f) * m.P[3 * c + 1] - (l[i][1] - SousRoute);
+                    if (trop <= 0.01) continue;
+                    foreach (int k in new[] { a, b, c }) baisse[k] = Math.Max(trop, baisse.TryGetValue(k, out double deja) ? deja : 0);
+                }
+            }
+        }
+        if (baisse.Count == 0) return new string[0];
+        foreach (var (k, h) in baisse) m.P[3 * k + 1] = (float)(m.P[3 * k + 1] - h);
+        File.WriteAllBytes(glb + ".tmp", Rendre(m)); File.Move(glb + ".tmp", glb, true);
+        return new[] { $"horizon : abaissé sous la route ({baisse.Count} points)" };
     }
 
     // ---- moins d'arbres : une partie de ceux trouvés sur le terrain s'en va de stage.json ; ceux plantés à la main restent.
@@ -846,3 +903,5 @@ public static class RapideLignes
 [RapideLignes]::Tailles((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
 [RapideLignes]::Appliquer((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
 [RapideLignes]::Aplanir((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
+try { [RapideLignes]::Horizon((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ } }
+catch { Write-Host "horizon : laissé tel quel ($($_.Exception.Message))" }
