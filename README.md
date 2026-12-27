@@ -10,6 +10,10 @@ Le « Mode avancé » rend l'appli d'origine.
 > Fait pour la version **0.13.0** d'ACR Map Generator, sous Windows. Projet jeune : les fonctions les plus récentes ont
 > été essayées en simulation, pas toutes dans le jeu. Signalez ce qui cloche dans les *Issues*, avec le texte du Journal.
 
+![Le mode simple : la spéciale sur la carte, avec ses arbres, ses objets et les outils pour la modifier](images/carte.jpg)
+
+![La même spéciale en 3D dans l'appli, avec ses maisons, ses arbres et ses murs](images/vue-3d.jpg)
+
 ## Installer
 
 1. Installer l'appli officielle, version 0.13.0 :
