@@ -187,11 +187,11 @@ function Importer {
             if ($mode -eq "remplacer") {
                 [void][IO.Directory]::CreateDirectory($anciens)
                 $retour = @("_cache")
-                if (-not $avec) { $retour += ".manifest.json"; $retour += @(Get-ChildItem -LiteralPath $neuf -Directory | ForEach-Object { "$($_.Name)/build" }) }
+                if (-not $avec) { $retour += ".manifest.json"; $retour += @(Get-ChildItem -LiteralPath $neuf -Directory | ForEach-Object { "$($_.Name)/build"; "$($_.Name)/stage_ir" }) }
                 $poses.Add([pscustomobject]@{ Neuf = $neuf; Place = $cible; Ancien = $vieux; Retour = $retour })
             } else {
                 if ($memes.Count) { [void][IO.Directory]::CreateDirectory($vieux) }
-                foreach ($x in $dedans) { $poses.Add([pscustomobject]@{ Neuf = (Join-Path $neuf $x); Place = (Join-Path $cible $x); Ancien = (Join-Path $vieux $x); Retour = $(if ($avec) { @() } else { @("build") }) }) }
+                foreach ($x in $dedans) { $poses.Add([pscustomobject]@{ Neuf = (Join-Path $neuf $x); Place = (Join-Path $cible $x); Ancien = (Join-Path $vieux $x); Retour = $(if ($avec) { @() } else { @("build", "stage_ir") }) }) }
                 $m = Join-Path $neuf ".manifest.json"
                 if ((Test-Path -LiteralPath $m) -and -not (Test-Path -LiteralPath (Join-Path $cible ".manifest.json"))) { [IO.File]::Move($m, (Join-Path $cible ".manifest.json")) }
             }
