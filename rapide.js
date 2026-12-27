@@ -2700,6 +2700,58 @@ async function rapideOutil(quoi) {
   rapide.partage = `Une fenêtre s'ouvre pour ${quoi} : suivez-la.${quoi === "importer" ? " Le rallye s'ouvrira ici ensuite." : ""} Rien ne s'ouvre ? Double-cliquez sur ${quoi === "importer" ? "Importer" : "Exporter"}-un-rallye.cmd, dans le dossier du zip d'installation.`;
   rapideDessiner();
 }
+// ---------- une nouvelle version ----------
+// Lue sur GitHub à l'ouverture, puis toutes les heures. Rien ne se télécharge sans un clic : maj.ps1 s'en charge.
+const MAJ_ICI = "1.1"; // comme version.txt
+const MAJ_DEPOT = "CaptainGrosCHEH/ACRSimpleSpecialGenerator";
+const maj = { neuve: null, tard: "", dit: "", lancee: false };
+const majNumeros = (v) => (/^\d+(\.\d+){1,2}$/.test(v || "") ? v.split(".").map(Number) : null);
+function majPlus(a, b) { // a plus récente que b
+  const x = majNumeros(a), y = majNumeros(b);
+  if (!x || !y) return false;
+  const i = [0, 1, 2].find((k) => (x[k] || 0) !== (y[k] || 0));
+  return i != null && (x[i] || 0) > (y[i] || 0);
+}
+const majMontrer = () => ["accueil", "fini"].includes(rapide.vue) && !rapideBoite.contains(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) ? document.activeElement : null) && rapideDessiner();
+async function majChercher(bouton = false) {
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${MAJ_DEPOT}/main/nouveautes.json`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`${r.status}`);
+    const n = await r.json();
+    maj.neuve = majPlus(n.version, MAJ_ICI) ? { version: n.version, quoi: String(n.quoi || "").slice(0, 300) } : null;
+    if (bouton) {
+      maj.tard = "";
+      maj.dit = maj.neuve ? "" : "Il n'y a pas de version plus récente.";
+    }
+  } catch {
+    if (!bouton) return; // sans connexion, on n'en parle pas
+    maj.dit = "GitHub ne répond pas : réessayez plus tard.";
+  }
+  if (bouton) rapideDessiner();
+  else majMontrer();
+}
+async function majLancer() {
+  if (rapide.occupe || !(await rapideSauver())) return;
+  maj.lancee = true;
+  window.open("acr-ssg-maj:", "_blank");
+  rapideDessiner();
+}
+function majVue() {
+  if (!maj.neuve || maj.tard === maj.neuve.version || !["accueil", "fini"].includes(rapide.vue)) return null;
+  const aLaMain = rbouton("Télécharger à la main", rapideOser(() => window.pywebview.api.open_url(`https://github.com/${MAJ_DEPOT}#installer`)), { className: "rapide-lien" });
+  return el("div", { id: "rapide-maj" },
+    el("strong", { textContent: `Version ${maj.neuve.version} disponible` }),
+    maj.neuve.quoi ? rtexte(maj.neuve.quoi, "small") : null,
+    ...(maj.lancee
+      ? [rtexte("Une fenêtre s'ouvre : elle télécharge, ferme l'appli, l'installe et la rouvre. Si on vous demande d'ouvrir PowerShell, acceptez.", "small"), rtexte("Rien ne s'ouvre ?", "muted small"), aLaMain]
+      : [rtexte("L'appli se fermera, puis se rouvrira. Vos rallyes ne bougent pas.", "muted small"),
+        el("div", { className: "rapide-rang" }, rbouton("Mettre à jour", rapideOser(majLancer), { className: "primary" }), rbouton("Plus tard", () => {
+          maj.tard = maj.neuve.version;
+          rapideDessiner();
+        }))]));
+}
+const majPied = () => el("p", { className: "muted small" }, `Version ${MAJ_ICI}. `, rbouton("Chercher une mise à jour", rapideOser(() => majChercher(true)), { className: "rapide-lien", id: "rapide-chercher" }), maj.dit ? ` ${maj.dit}` : "");
+
 function rapideEchanges(ouvert) {
   const d = el("details", { className: "section", open: !!rapide.echanges }, el("summary", { textContent: "Importer / Exporter" }),
     rbouton("Importer un rallye ou une spéciale (zip)", rapideOser(() => rapideOutil("importer")), { id: "rapide-importer" }),
@@ -2777,7 +2829,7 @@ function rapideAccueil() {
       erreur.hidden = false;
     }
   };
-  box.push(form, rbouton("Ouvrir un rallye existant…", () => $("open").click(), { className: "rapide-lien" }), rapideEchanges(ouvert));
+  box.push(form, rbouton("Ouvrir un rallye existant…", () => $("open").click(), { className: "rapide-lien" }), rapideEchanges(ouvert), majPied());
   return box;
 }
 
@@ -2965,7 +3017,7 @@ function rapideDessiner() {
   rapideBascule.textContent = rapide.on ? "Mode avancé" : "Mode simple";
   if (!rapide.on) return;
   const vues = { accueil: rapideAccueil, trace: rapideVueTrace, travail: rapideVueTravail, manque: rapideVueManque, fini: rapideVueFini, modifier: rapideVueModifier, photos: photosVue };
-  rapideBoite.replaceChildren(...vues[rapide.vue]().filter(Boolean));
+  rapideBoite.replaceChildren(...[majVue(), ...vues[rapide.vue]()].filter(Boolean));
   if (rapide.vue === "trace") rapideCompte();
   if (rapide.vue === "photos") objetsAide();
 }
@@ -3019,6 +3071,7 @@ body:not(.rapide) #rapide { display: none; }
 #rapide .rapide-aide { margin: 0; padding-left: 18px; font-size: 13px; } #rapide .rapide-aide li { margin: 4px 0; }
 #rapide .avis { color: var(--warn); } #rapide code { display: block; margin-top: 6px; padding: 8px; background: var(--bg); overflow-wrap: anywhere; user-select: all; }
 #rapide details.section > button { display: block; box-sizing: border-box; width: calc(100% - 16px); margin: 0 8px 8px; padding: 8px; }
+#rapide-maj { border: 1px solid var(--accent, #2a6a8c); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; } #rapide-maj p { margin: 0; }
 #rapide .rapide-erreur { color: var(--error); overflow-wrap: anywhere; }
 #rapide .rapide-liste { list-style: none; margin: 0; padding: 0; } #rapide .rapide-liste li { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 #rapide .rapide-etapes { list-style: none; margin: 0; padding: 0; } #rapide .rapide-etapes li { display: flex; gap: 10px; padding: 8px 0; color: var(--muted); }
@@ -3068,4 +3121,6 @@ try {
   rapide.on = localStorage.getItem("rapide") !== "0";
 } catch {}
 rapideDessiner();
+majChercher();
+setInterval(() => majChercher(), 3600000);
 onLanguage(rapideDessiner); // les pays, dans la langue choisie

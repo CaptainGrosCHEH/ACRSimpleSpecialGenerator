@@ -9,8 +9,10 @@ INSTALLATION
 3. Ouvrez « ACR Simple Special Generator » (bureau ou menu Démarrer) :
    Settings (en haut à droite) > Language > Français
 
-Après chaque mise à jour de l'appli, relancez Installer.cmd :
-la mise à jour efface cet ajout. Les textes ajoutés depuis restent en anglais.
+Quand une nouvelle version de cet ajout sort, l'appli le dit à l'accueil : cliquez sur
+« Mettre à jour ». Elle se ferme, s'installe et se rouvre. Rien ne part sans votre clic.
+Après une mise à jour de l'appli OFFICIELLE, relancez Installer.cmd :
+elle efface cet ajout. Les textes ajoutés depuis restent en anglais.
 Pour le retirer, réinstallez l'appli et supprimez les deux raccourcis.
 Le titre de la fenêtre reste « ACR Map Generator » : il est dans le programme.
 

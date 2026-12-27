@@ -13,7 +13,7 @@ function Trouver-Web([string]$base) {
 
 try {
     $source = Join-Path $PSScriptRoot "fr"
-    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1"))) {
+    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maj.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "version.txt"))) {
         throw "Il manque des fichiers du pack. Décompressez d'abord tout le zip, puis relancez."
     }
 
@@ -98,21 +98,22 @@ try {
         }
     }
 
-    # Importer et Exporter, ouverts par les boutons de l'appli : deux liens à elle (compte Windows en cours seulement), qui
+    # Importer, Exporter et Mettre à jour, ouverts par les boutons de l'appli : trois liens à elle (compte Windows en cours seulement), qui
     # n'acceptent aucune consigne : tout se choisit dans la fenêtre
     if ($env:OS -eq "Windows_NT") {
         try {
             $outil = Join-Path $env:LOCALAPPDATA "ACR Simple Special Generator"
             New-Item -ItemType Directory -Force $outil | Out-Null
-            Copy-Item (Join-Path $PSScriptRoot "partage.ps1") $outil -Force
-            foreach ($quoi in @("Importer", "Exporter")) {
+            foreach ($f in @("partage.ps1", "maj.ps1", "version.txt")) { Copy-Item (Join-Path $PSScriptRoot $f) $outil -Force }
+            [IO.File]::WriteAllText((Join-Path $outil "dossier.txt"), [IO.Path]::GetFullPath($Dossier), $utf8)   # où la mise à jour s'installera
+            foreach ($quoi in @("Importer", "Exporter", "Maj")) {
                 $cle = "HKCU:\Software\Classes\acr-ssg-$($quoi.ToLower())"
                 New-Item -Path "$cle\shell\open\command" -Force | Out-Null
                 Set-ItemProperty -Path $cle -Name "(default)" -Value "URL:ACR Simple Special Generator, $quoi"
                 Set-ItemProperty -Path $cle -Name "URL Protocol" -Value ""
-                Set-ItemProperty -Path "$cle\shell\open\command" -Name "(default)" -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$outil\partage.ps1`" -DepuisAppli -Action $quoi"
+                Set-ItemProperty -Path "$cle\shell\open\command" -Name "(default)" -Value $(if ($quoi -eq "Maj") { "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$outil\maj.ps1`"" } else { "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$outil\partage.ps1`" -DepuisAppli -Action $quoi" })
             }
-        } catch { Write-Host "Boutons Importer et Exporter non reliés ($($_.Exception.Message)) : utilisez Importer-un-rallye.cmd et Exporter-un-rallye.cmd." }
+        } catch { Write-Host "Boutons Importer, Exporter et Mettre à jour non reliés ($($_.Exception.Message)) : utilisez Importer-un-rallye.cmd et Exporter-un-rallye.cmd." }
     }
 
     Write-Host "ACR Simple Special Generator est installé." -ForegroundColor Green

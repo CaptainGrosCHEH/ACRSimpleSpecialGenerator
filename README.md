@@ -22,7 +22,8 @@ Le « Mode avancé » rend l'appli d'origine.
 3. Double-cliquer sur `Installer.cmd`.
 4. Ouvrir **ACR Simple Special Generator** (bureau ou menu Démarrer), puis Settings > Language > Français.
 
-Après une mise à jour de l'appli officielle, relancer `Installer.cmd`.
+Quand une nouvelle version sort, l'appli le dit à l'accueil et s'en charge en un clic (à partir de la 1.1). Après une
+mise à jour de l'appli **officielle**, relancer `Installer.cmd`.
 
 ## Ce que ça fait
 
@@ -45,6 +46,7 @@ Le détail est dans [LISEZ-MOI.txt](LISEZ-MOI.txt).
 | `rapide.js` | le mode simple |
 | `fr/` | la traduction française |
 | `lignes.ps1`, `bosses.ps1` | à l'installation d'une spéciale : lignes, tailles, arbres, sol aplani, bosses |
+| `maj.ps1`, `version.txt`, `nouveautes.json` | la mise à jour en un clic |
 | `partage.ps1`, `Importer-un-rallye.cmd`, `Exporter-un-rallye.cmd` | importer et exporter |
 
 ## Licence et crédits
