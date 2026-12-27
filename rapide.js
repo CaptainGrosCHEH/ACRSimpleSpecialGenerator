@@ -16,6 +16,7 @@ const rapide = {
   manque: [],
   stop: false,
   occupe: false, // l'enchaînement tourne
+  coupure: null, // une route coupée, à l'utilisateur de choisir
   installe: false,
 };
 const RAPIDE_BORDS = ["ditch", "wall", "rockface", "guardrail", "parapet"];
@@ -195,6 +196,160 @@ async function rapideTenace(lancer) {
     }
   }
 }
+// ---------- une route coupée ----------
+// L'appli retrouve le tracé dans OpenStreetMap, un repère tous les 200 m, pour en tirer noms et revêtements. Un chemin que
+// l'IGN connaît mais pas OpenStreetMap, ou un repère tombé sur un bout de chemin isolé, et elle refuse tout. On cherche une
+// retouche qui passe, chacune vérifiée par l'appli avant de servir ; un vrai détour, lui, se demande.
+const COUPURE = /trace anchors (\d+) and \d+ do not connect/;
+const COUPURE_PAS = 200;
+const COUPURE_PRES = 25; // m : jusque-là, c'est la même route, dessinée autrement
+class RapideCoupure extends Error {}
+function coupureMesure(trace) {
+  const m = [0];
+  for (let i = 1; i < trace.length; i++) m.push(m[i - 1] + ignLoin(trace[i - 1], trace[i]));
+  const long = m.at(-1);
+  const en = (d) => {
+    if (d <= 0) return trace[0];
+    if (d >= long) return trace.at(-1);
+    const i = m.findIndex((x) => x >= d), u = (d - m[i - 1]) / (m[i] - m[i - 1] || 1);
+    return [0, 1].map((k) => trace[i - 1][k] + u * (trace[i][k] - trace[i - 1][k]));
+  };
+  return { m, long, en, part: (a, b) => [en(a), ...trace.filter((_, i) => m[i] > a + 0.5 && m[i] < b - 0.5), en(b)] };
+}
+// le plus grand écart d'un tracé à l'autre, dans les deux sens
+function coupureEcart(a, b) {
+  const k = Math.cos((a[0][1] * Math.PI) / 180), xy = (l) => l.map((p) => [p[0] * k * 111195, p[1] * 111195]);
+  const loin = (de, vers) => Math.max(...de.map((p) => {
+    let min = Infinity;
+    for (let i = 1; i < vers.length; i++) {
+      const [x, y] = vers[i - 1], dx = vers[i][0] - x, dy = vers[i][1] - y, u = Math.max(0, Math.min(1, ((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy || 1)));
+      min = Math.min(min, Math.hypot(p[0] - x - u * dx, p[1] - y - u * dy));
+    }
+    return min;
+  }));
+  const A = xy(a), B = xy(b);
+  return Math.max(loin(A, B), loin(B, A));
+}
+// le tracé passe-t-il ? 0 : oui ; sinon le numéro du repère où il coince
+async function coupureEssayer(o, trace) {
+  await api("set_line", o.label, trace);
+  try {
+    const r = await api("preview", o.label, state.opts);
+    return (r.errors || []).length ? -1 : 0;
+  } catch (e) {
+    const n = COUPURE.exec(e.message);
+    return n ? +n[1] : -1;
+  }
+}
+async function coupureReparer(o, message) {
+  const origine = o.trace.map((p) => [p[0], p[1]]);
+  let trace = origine, n = +COUPURE.exec(message)[1], proposition = null;
+  const faits = [];
+  const chrono = (o.marks || []).some((x) => x.timing);
+  rapide.detail = "une route est coupée dans OpenStreetMap : recherche d'une solution…";
+  rapideDetail();
+  try {
+    for (let tour = 0; n > 0 && tour < 6; tour++) {
+      const l = coupureMesure(trace), a = (n - 1) * COUPURE_PAS, b = Math.min(l.long, n * COUPURE_PAS);
+      const avance = (x) => x === 0 || x > n; // plus loin qu'avant : ce point-là est réglé
+      let suite = null, detour = null;
+      for (const w of [60, 200, 500, 1000]) { // le même passage, par les routes d'OpenStreetMap
+        if (rapide.stop) throw new RapideArret();
+        const de = Math.max(0, a - w), vers = Math.min(l.long, b + w), vieux = l.part(de, vers);
+        const r = await ignApi("draw_leg", vieux[0], vieux.at(-1), true).catch(() => null);
+        if (!r || !r.on_roads || r.coords.length < 2 || ignLoin(r.coords[0], vieux[0]) > 30 || ignLoin(r.coords.at(-1), vieux.at(-1)) > 30) continue;
+        const plus = coupureMesure(r.coords).long - (vers - de), ecart = coupureEcart(vieux, r.coords);
+        if (plus > 5000) continue;
+        const neuf = [...(de > 15 ? l.part(0, de - 15) : []), ...r.coords, ...(l.long - vers > 15 ? l.part(vers + 15, l.long) : [])];
+        const x = await coupureEssayer(o, neuf);
+        if (!avance(x)) continue;
+        if (ecart <= COUPURE_PRES) {
+          suite = { trace: neuf, n: x };
+          break;
+        }
+        if (!detour && x === 0) detour = { trace: neuf, plus, de, vers, ecart };
+      }
+      if (!suite && !chrono && l.long > 1500)
+        for (const coupe of [40, 80, 120, 160]) { // les repères se décalent d'autant
+          if (rapide.stop) throw new RapideArret();
+          const neuf = l.part(coupe, l.long), x = await coupureEssayer(o, neuf);
+          if (x === 0 || x > n + 1) {
+            suite = { trace: neuf, n: x, note: `Le départ est avancé de ${coupe} m, pour éviter un bout de chemin isolé dans OpenStreetMap.` };
+            break;
+          }
+        }
+      if (!suite) {
+        proposition = { n, a, b, detour, avant: null, apres: null, zone: l.part(a, b) };
+        // s'arrêter avant, ou partir après : ce qui reste doit passer aussi, et valoir le coup
+        for (const [cle, t] of [["avant", a > 1100 ? l.part(0, a - 60) : null], ["apres", l.long - b > 1100 ? l.part(b + 60, l.long) : null]])
+          if (t && !chrono && (await coupureEssayer(o, t)) === 0) proposition[cle] = { trace: t, long: coupureMesure(t).long };
+        break;
+      }
+      ({ trace, n } = suite);
+      if (suite.note) faits.push(suite.note);
+    }
+  } finally {
+    rapide.detail = "";
+    if (n !== 0) await api("set_line", o.label, origine);
+  }
+  if (n === 0) return coupureGarder(o, trace, faits);
+  rapide.coupure = proposition || { a: 0, b: 0, zone: null };
+  throw new RapideCoupure(proposition ? `Vers ${(proposition.a / 1000).toFixed(1).replace(".", ",")} km du départ, la route est coupée : OpenStreetMap n'y connaît pas de chemin entre les deux côtés.` : "Le tracé suit des routes qu'OpenStreetMap ne relie pas entre elles.");
+}
+async function coupureGarder(o, trace, notes = []) {
+  await api("set_line", o.label, trace);
+  if (!o.exists) await api("refill_side_roads", o.label).catch(() => {}); // les essais ont pu laisser les routes d'à côté d'un autre tracé
+  Object.assign(o, await api("outline", o.label));
+  updateSave();
+  await rapideEnregistrer();
+  rapide.notes.push(...notes);
+  drawOverview();
+}
+const coupureCalque = L.layerGroup().addTo(map);
+function coupureMontrer() {
+  coupureCalque.clearLayers();
+  const c = rapide.coupure;
+  if (!c || !c.zone) return;
+  const trait = L.polyline(c.zone.map(ll), { color: "#e53935", weight: 11, opacity: 0.75, interactive: false }).addTo(coupureCalque);
+  let vue = trait.getBounds();
+  if (c.detour) {
+    const d = L.polyline(coupureMesure(c.detour.trace).part(c.detour.de - 15, c.detour.vers + c.detour.plus + 15).map(ll), { color: "#1e88e5", weight: 6, opacity: 0.9, dashArray: "10 8", interactive: false }).addTo(coupureCalque);
+    vue = vue.extend(d.getBounds());
+  }
+  map.fitBounds(vue.pad(0.6), { maxZoom: 17 });
+}
+const coupureOublier = () => {
+  rapide.coupure = null;
+  coupureCalque.clearLayers();
+};
+// un travail de l'appli ; si une route coupée l'arrête, elle est réparée et il reprend
+async function rapideReparable(lancer) {
+  for (let essai = 0; ; essai++) {
+    try {
+      return await rapideTenace(lancer);
+    } catch (e) {
+      if (essai > 1 || !COUPURE.test(e.message)) throw e;
+      await coupureReparer(rapideSpeciale(), e.message);
+    }
+  }
+}
+function coupureVue() {
+  const c = rapide.coupure, km1 = (m) => `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+  const choisir = (t, note) => rapideOser(async () => {
+    const ratee = rapide.etapes.find((e) => e.etat === "echec");
+    await coupureGarder(rapideSpeciale(), t.trace, [note]);
+    coupureOublier();
+    rapideLancer(ratee && ratee.cle);
+  });
+  const plus = c.detour && Math.round(c.detour.plus / 10) * 10;
+  return [
+    c.zone ? rtexte(`L'endroit est en rouge sur la carte.${c.detour ? " Le passage possible est en bleu." : ""} Choisissez :`) : null,
+    c.detour ? rbouton(`Passer par la route bleue (${plus >= 0 ? "+" : "−"}${Math.abs(plus)} m)`, choisir(c.detour, "Un passage coupé a été contourné par une autre route."), { className: "primary rapide-gros" }) : null,
+    c.avant ? rbouton(`S'arrêter juste avant (spéciale de ${km1(c.avant.long)})`, choisir(c.avant, "La spéciale s'arrête avant le passage coupé."), { className: "rapide-gros" }) : null,
+    c.apres ? rbouton(`Partir juste après (spéciale de ${km1(c.apres.long)})`, choisir(c.apres, "La spéciale part après le passage coupé."), { className: "rapide-gros" }) : null,
+    rtexte("Ou retracez la spéciale en posant un point sur une autre route à cet endroit.", "muted small"),
+  ].filter(Boolean);
+}
 const RAPIDE_FAIRE = {
   async modifier() {
     const o = rapideSpeciale();
@@ -233,7 +388,7 @@ const RAPIDE_FAIRE = {
     await qualiteEcrire(o, rapide.options.qualite);
     await rapideEnregistrer();
   },
-  recuperer: () => rapideTenace(() => startFetch([rapideSpeciale().label])),
+  recuperer: () => rapideReparable(() => startFetch([rapideSpeciale().label])),
   async decors() {
     const o = rapideSpeciale();
     // un décor qui ne se place pas n'empêche pas de rouler : c'est dit à la fin
@@ -259,7 +414,7 @@ const RAPIDE_FAIRE = {
     if (rapide.options.inverse || rapide.options.courte) await essayer("Variantes", () => rapideVariantes(o));
     await rapideEnregistrer();
   },
-  generer: () => rapideTenace(() => startBuild([rapideSpeciale().label], null, false)),
+  generer: () => rapideReparable(() => startBuild([rapideSpeciale().label], null, false)),
   async installer() {
     await rapidePreparer();
     await rapideInstall("install", [rapideSpeciale().label]);
@@ -302,6 +457,7 @@ async function rapidePreparer() {
 
 async function rapideLancer(depuis = null, etapes = null) {
   if (rapide.occupe) return;
+  coupureOublier();
   Object.assign(rapide, { occupe: true, stop: false, erreur: "", vue: "travail" });
   if (!depuis) {
     rapide.notes = [];
@@ -328,7 +484,8 @@ async function rapideLancer(depuis = null, etapes = null) {
     else {
       courante.etat = "echec";
       rapide.erreur = err instanceof RapideArret ? "Arrêté. Ce qui est déjà téléchargé est conservé." : err.message;
-      if (!(err instanceof RapideArret)) reportError(err.message);
+      if (err instanceof RapideCoupure) coupureMontrer();
+      else if (!(err instanceof RapideArret)) reportError(err.message);
     }
   } finally {
     rapide.occupe = false;
@@ -2737,7 +2894,8 @@ function rapideVueTravail() {
   } else {
     const ratee = rapide.etapes.find((e) => e.etat === "echec");
     box.push(el("p", { className: "rapide-erreur", textContent: rapide.erreur }));
-    box.push(rbouton("Reprendre", () => rapideLancer(ratee && ratee.cle), { className: "primary rapide-gros" }));
+    if (rapide.coupure) box.push(...coupureVue());
+    else box.push(rbouton("Reprendre", () => rapideLancer(ratee && ratee.cle), { className: "primary rapide-gros" }));
     box.push(el("div", { className: "rapide-rang" }, rbouton("Voir le journal", () => $("log-toggle").click()), rbouton("Accueil", rapideRetour)));
   }
   return box;
@@ -2796,6 +2954,7 @@ function rapideVueFini() {
 
 function rapideRetour() {
   photosFermer();
+  coupureOublier();
   if (state.route3d) setRouteView("");
   rapide.vue = "accueil";
   rapideDessiner();

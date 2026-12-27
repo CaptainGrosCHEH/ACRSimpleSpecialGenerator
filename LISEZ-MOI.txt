@@ -79,6 +79,11 @@ clic droit ou Échap. Les lignes ne se peignent que sur l'asphalte.
 « Montrer les vraies photos » affiche les photos de rue libres de Panoramax.
 Beaucoup de petites routes n'en ont pas.
 
+« LA ROUTE EST COUPÉE »
+OpenStreetMap ne connaît pas toujours un chemin, ou ne le relie pas au reste. L'appli
+corrige seule quand c'est la même route. Sinon elle montre l'endroit en rouge et vous
+laisse choisir : passer par une autre route, s'arrêter juste avant ou partir juste après.
+
 PETITE CONNEXION
 - Ce qui est téléchargé reste sur votre PC, dans le dossier du rallye : modifier,
   regénérer ou installer ne le retélécharge pas. Seule une partie de route
