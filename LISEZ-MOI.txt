@@ -1,0 +1,115 @@
+﻿ACR SIMPLE SPECIAL GENERATOR
+Le mode simple et le français pour ACR Map Generator, d'icq4ever. Ajout non
+officiel, basé sur sa version 0.13.0 (26 décembre 2026).
+
+INSTALLATION
+1. Installez l'appli officielle (fichier ...windows-x64-setup.exe) :
+   https://github.com/icq4ever/ACRMapGenerator/releases/latest
+2. Décompressez tout ce zip, puis double-cliquez sur Installer.cmd
+3. Ouvrez « ACR Simple Special Generator » (bureau ou menu Démarrer) :
+   Settings (en haut à droite) > Language > Français
+
+Après chaque mise à jour de l'appli, relancez Installer.cmd :
+la mise à jour efface cet ajout. Les textes ajoutés depuis restent en anglais.
+Pour le retirer, réinstallez l'appli et supprimez les deux raccourcis.
+Le titre de la fenêtre reste « ACR Map Generator » : il est dans le programme.
+
+CRÉER UNE SPÉCIALE (mode simple, celui qui s'ouvre au démarrage)
+1. Donnez un nom, choisissez le pays, cliquez sur « Placer les points sur la carte ».
+2. Cherchez le lieu en haut de la carte, puis cliquez le départ, les points de
+   passage et l'arrivée. Le tracé suit les routes entre les points.
+   Si OpenStreetMap ne répond pas, le tracé suit les routes de l'IGN (France).
+   Le téléchargement a lui aussi besoin d'OpenStreetMap : saturé, l'appli
+   réessaie toute seule, toutes les 2 minutes.
+3. Cliquez sur « Générer la spéciale ». L'appli télécharge, place les décors,
+   écrit les notes du copilote et installe la spéciale dans le jeu.
+4. Cliquez sur « Rouler dans le jeu ».
+
+Pour un premier essai, faites court : 2 à 3 km.
+La première installation demande PowerShell 7 (gratuit) :
+   winget install --id Microsoft.PowerShell --source winget
+et une préparation automatique pendant laquelle le jeu s'ouvre et se ferme seul.
+Le builder range ses fichiers (plusieurs Go) dans ACRMG-builder, à la racine du
+disque du jeu, sauf si vous avez déjà choisi un autre dossier dans les Réglages.
+
+MODIFIER UNE SPÉCIALE
+Bouton « Modifier » : sens inverse, version courte, revêtement, puis
+« Appliquer et regénérer ». Dans le jeu, chaque version est une ligne du menu.
+« Ajouter les vrais murs, clôtures, glissières et haies » les prend dans
+OpenStreetMap et dans la BD TOPO de l'IGN. Ce qui n'y est pas dessiné manque.
+« Maisons, arbres et sol » choisit le style du jeu : en automatique, le sud de
+la France et la Corse prennent celui de Monte-Carlo.
+
+CHANGER LA ROUTE, LES OBJETS ET LE DÉCOR
+Bouton « Changer la route, les objets et le décor », sur une spéciale générée.
+- Onglet Objets : rangés par familles, cliquez son nom pour l'ouvrir.
+  Ensembles tout prêts : un seul clic (virage spectateurs, épingle, chicane,
+  panneaux 150-100-50, parking).
+  Murs, glissières, clôtures, fossés, rubalise, barrières de foule : cliquez le
+  début puis la fin, du bon côté de la route. Le reste : un seul clic.
+  Taille : choisissez l'outil (Mur, Muret, Clôture, Grillage, Fossé, Arbre...),
+  puis sa hauteur, son épaisseur ou sa profondeur. Vide : la taille normale.
+  Pour ce qui est déjà là : « Modifier un objet posé », puis cliquez dessus. Un
+  bout (bleu) se glisse pour l'allonger ou le raccourcir, le milieu (orange)
+  pour le déplacer, même de l'autre côté de la route.
+  Un panneau, un véhicule ou des spectateurs se glissent et se tournent aussi.
+- Onglet Route, « Départ » et « Arrivée » : un clic les déplace sur la route. Le
+  jeu veut 90 m de tracé avant le départ et 50 m après l'arrivée.
+- Onglet Route, « Prolonger la route » : cliquez plus loin que son début ou sa
+  fin. Elle y va par les vraies routes (3 km par clic, autant de clics que
+  voulu). Le départ ou l'arrivée suit.
+- Onglet Route, « Revêtement, sur une portion » : asphalte, gravier ou terre.
+  Cliquez le début puis la fin.
+- Onglet Route, « Aplanir (fausses bosses) » : le relevé du terrain garde parfois
+  une bosse qui n'existe pas. « Aplanir une portion » : cliquez juste avant la
+  bosse, puis juste après (10 à 80 m : tout creux ou bosse entre les deux
+  disparaît ; plus long : la route est lissée, ses montées et descentes
+  restent). « Toute la route » : un lissage partout, léger ou fort.
+  « Comme généré » : rend une portion. La vue 3D ne le montre qu'après.
+- Onglet Route, la suite : largeur et forme d'une portion (cliquez le début puis la fin),
+  dos d'âne, bosses et sauts (un clic), lignes peintes de toute la spéciale ou
+  d'une portion (cliquez le début puis la fin). Les lignes d'une portion se
+  règlent à l'installation : la vue 3D ne les montre qu'après.
+- Onglet Effacer : un objet, ou une portion de ce qui borde la route.
+Puis « Appliquer et regénérer ». Annuler : le bouton ou Ctrl+Z. Lâcher l'outil :
+clic droit ou Échap. Les lignes ne se peignent que sur l'asphalte.
+- Onglet Décor : la qualité (Léger, Normal, Beau) règle tout d'un coup ; ou
+  bien la quantité d'arbres et d'herbe, jusqu'où, les maisons et le sol, un par
+  un. Plus il y en a, plus c'est lourd. À la création, c'est dans Options.
+« Montrer les vraies photos » affiche les photos de rue libres de Panoramax.
+Beaucoup de petites routes n'en ont pas.
+
+PETITE CONNEXION
+- Ce qui est téléchargé reste sur votre PC, dans le dossier du rallye : modifier,
+  regénérer ou installer ne le retélécharge pas. Seule une partie de route
+  nouvelle, ou un décor réglé plus loin de la route, demande un complément.
+- Connexion coupée : l'appli attend et reprend toute seule, là où elle en était
+  (l'élément en cours recommence).
+- À la création : Options > Qualité du décor > « Petite connexion ».
+- Au même endroit, ajoutez une spéciale au rallye plutôt que d'en créer un
+  nouveau : le relief déjà téléchargé resservira en partie.
+- Supprimer un rallye, ou son dossier, supprime aussi ses données.
+
+IMPORTER ET EXPORTER (bas de l'accueil du mode simple)
+- « Exporter ce rallye » : un petit zip, sans les données téléchargées.
+- « Exporter une spéciale, ou avec les données » : une fenêtre demande quoi. Avec
+  les données, le zip est gros, mais le relief n'est pas à retélécharger.
+- « Importer un rallye ou une spéciale » : choisissez le zip, puis dans l'appli
+  « Installer dans le jeu ». Il faut la même version de l'appli.
+  Rallye déjà là : au choix, ses spéciales s'y ajoutent, ou tout est remplacé.
+  Ce qui est remplacé va dans « Anciens rallyes », à côté du dossier Projects.
+- « Importer un tracé » : un fichier GPX ou KML (GPS, Google Earth) devient un
+  nouveau rallye. « Installer dans le jeu » fait alors toutes les étapes.
+Si les boutons n'ouvrent rien : Importer-un-rallye.cmd et Exporter-un-rallye.cmd,
+dans ce dossier. On peut aussi glisser un zip sur le premier.
+
+« Tout refaire » replace tous les décors et efface ces corrections.
+
+Le bouton « Mode avancé » rend toutes les étapes de l'appli d'origine.
+
+BON À SAVOIR
+- Restent en anglais : le journal, le nom des étapes techniques, certains
+  messages d'erreur et les notes dites par le copilote.
+- Jeu hors ligne uniquement. Si vous partagez une spéciale, gardez son CREDITS.md.
+
+ACR Map Generator est un projet d'icq4ever (licence MIT ou Apache-2.0).
