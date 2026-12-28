@@ -13,7 +13,7 @@ function Trouver-Web([string]$base) {
 
 try {
     $source = Join-Path $PSScriptRoot "fr"
-    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maj.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "version.txt"))) {
+    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maisons.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "foret.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "bord.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "paysage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "talus.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "details.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "facades/grange.dds")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maj.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "version.txt"))) {
         throw "Il manque des fichiers du pack. Décompressez d'abord tout le zip, puis relancez."
     }
 
@@ -82,6 +82,14 @@ try {
     Copy-Item (Join-Path $PSScriptRoot "rapide.js") $web -Force
     Copy-Item (Join-Path $PSScriptRoot "bosses.ps1") $scripts -Force
     Copy-Item (Join-Path $PSScriptRoot "lignes.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "maisons.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "foret.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "bord.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "paysage.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "talus.ps1") $scripts -Force
+    Copy-Item (Join-Path $PSScriptRoot "details.ps1") $scripts -Force
+    New-Item -ItemType Directory -Force (Join-Path $scripts "facades") | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot "facades/*.dds") (Join-Path $scripts "facades") -Force
     if ($nouveauPrep -ne $prep) { [IO.File]::WriteAllText($gen, $nouveauPrep, $utf8) }
     if ($nouvelHtml -ne $html) { [IO.File]::WriteAllText($page, $nouvelHtml, $utf8) }
 

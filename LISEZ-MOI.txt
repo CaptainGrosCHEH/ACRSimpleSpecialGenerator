@@ -39,8 +39,37 @@ Bouton « Modifier » : sens inverse, version courte, revêtement, puis
 « Appliquer et regénérer ». Dans le jeu, chaque version est une ligne du menu.
 « Ajouter les vrais murs, clôtures, glissières et haies » les prend dans
 OpenStreetMap et dans la BD TOPO de l'IGN. Ce qui n'y est pas dessiné manque.
-« Maisons, arbres et sol » choisit le style du jeu : en automatique, le sud de
+« Maisons et arbres » choisit le style du jeu : en automatique, le sud de
 la France et la Corse prennent celui de Monte-Carlo.
+« Revêtement » : 4 asphaltes, 3 graviers et 4 terres, tous ceux du jeu. Sans choix de
+votre part, l'asphalte est le gris usé de Monte-Carlo.
+Le tracé est adouci une seule fois (70 cm au plus) : OpenStreetMap y laisse des décrochements qui font
+faire un coude à la route et à ses lignes. Les fossés sont en terre, plus en béton.
+
+LES ARBRES
+En France, chaque arbre prend l'essence du bois où il est : épicéas, pins, mélèzes ou
+feuillus, d'après la carte des forêts de l'IGN. Hors des bois, il y a moins de bouleaux.
+Onglet Décor, « Essences » : « Comme dans l'appli » pour l'enlever. La vue 3D montre
+encore les arbres de l'appli : les vrais sont posés à l'installation.
+
+LES MAISONS
+- Les maisons du jeu viennent de la région : plus de chalet italien en Alsace.
+- Au loin (France), les vrais bâtiments et les vraies routes de l'IGN continuent
+  le paysage jusqu'à 500 m. Onglet Décor, « Paysage au loin » : de 0 à 1,5 km.
+  Ils ne sont pas solides, et il faut internet à l'installation la première fois.
+- Onglet Décor, « Détails en plus » (Aucun, Normal, Beaucoup) : de vrais bois, prés et
+  champs sur les collines (cartes de l'IGN, en France), des rochers et des buissons dans
+  les talus, des feuilles et des pierres au bord de la route, des volets, gouttières et
+  cheminées sur les maisons. Visible dans le jeu, pas dans la vue 3D.
+- Les autres bâtiments reçoivent une façade et un toit en pente. En France, l'IGN dit
+  s'ils sont en pierre, en brique ou en bois, en tuiles ou en ardoises, et si c'est une
+  maison, une ferme ou un hangar. Quand il ne le sait pas, l'appli choisit.
+- Onglet Décor, « Façades et toits » : tuiles, ardoises, ou « Comme dans l'appli » pour
+  tout enlever. La vue 3D ne montre pas ces maisons : elles sont posées à l'installation.
+- Murets, poteaux et fils électriques, voitures garées, bornes et chevrons des
+  virages, herbes sèches : inventés, d'après les vraies maisons et
+  la route. Les lignes de bord sont en tirets. Une case de l'onglet Décor les enlève.
+- Une spéciale déjà faite les reçoit avec « Modifier », puis « Appliquer et regénérer ».
 
 CHANGER LA ROUTE, LES OBJETS ET LE DÉCOR
 Bouton « Changer la route, les objets et le décor », sur une spéciale générée.
@@ -119,4 +148,7 @@ BON À SAVOIR
   messages d'erreur et les notes dites par le copilote.
 - Jeu hors ligne uniquement. Si vous partagez une spéciale, gardez son CREDITS.md.
 
+Bâtiments, forêts et champs : IGN, BD TOPO et BD Forêt ; ASP/IGN, RPG (Etalab 2.0).
+Photos des murs, toits et routes au loin : ambientCG.com (CC0).
+Les textures des façades et des toits ont été dessinées pour cet ajout.
 ACR Map Generator est un projet d'icq4ever (licence MIT ou Apache-2.0).

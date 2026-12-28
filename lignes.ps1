@@ -79,6 +79,20 @@ public static class RapideLignes
         return null;
     }
 
+    // ---- pour maisons.ps1 et foret.ps1 : ce que le mode simple a noté, et le passage de lon, lat aux mètres du fichier
+    public static double[][] Notes(string dir, string nom) =>
+        (Version(dir, nom) ?? new JsonArray()).Where(e => e["delete"] == null || !e["delete"].GetValue<bool>()).Select(e => P(e["at"])).ToArray();
+    public static double[] Calage(string dir, string nom)
+    {
+        var stage = JsonNode.Parse(File.ReadAllBytes(Path.Combine(dir, "stage.json")));
+        var l = stage["road_line"].AsArray().Select(P).ToArray();
+        double lon0 = D(stage["coordinates"]["start_geo"]["lon"]), lat0 = D(stage["coordinates"]["start_geo"]["lat"]);
+        var depart = P(stage["timing"].AsArray().First(v => (string)v["type"] == "start")["position"]);
+        var reperes = Version(dir, nom).Where(e => e["delete"] != null && e["delete"].GetValue<bool>()).Select(e => Metres(P(e["at"]), lon0, lat0)).ToList();
+        var (g, e0, _) = Caler(l, reperes, depart, D(stage["total_distance_m"]) / (l.Length - 1));
+        return new[] { lon0, lat0, depart[0], depart[2], g * Math.PI / 180, e0 };
+    }
+
     // ---- la taille des murs et des clôtures : l'échelle de leurs morceaux dans stage.json, image et collision ensemble
     const string NomTailles = "Tailles (mode simple)";
     // nom, hauteur et épaisseur du morceau de l'appli ; Mur : sa hauteur se compte au-dessus de la route
@@ -207,7 +221,8 @@ public static class RapideLignes
             for (int i = 0; i < nm; i++)
             {
                 int k = m0 + i; double y = axe.L[k][1];
-                h[i] = sol.Haut(axe.L[k][0] - axe.Tz[k] * lat, axe.L[k][2] + axe.Tx[k] * lat, y) - y;   // par rapport à l'axe
+                double la = Math.Clamp(lat, -Math.Max(0, demiG[k] - 0.4), Math.Max(0, demiD[k] - 0.4));   // la chaussée seulement : une falaise ou un vide à côté ne doit pas la tirer ; le bas-côté suit le bord
+                h[i] = sol.Haut(axe.L[k][0] - axe.Tz[k] * la, axe.L[k][2] + axe.Tx[k] * la, y) - y;   // par rapport à l'axe
                 if (double.IsNaN(h[i])) trous++;
             }
             if (trous > nm / 3) continue;
@@ -728,7 +743,8 @@ public static class RapideLignes
             tete = JsonNode.Parse(Encoding.UTF8.GetString(f.ReadBytes(lj)));
         }
         var origine = tete["extras"]?["lignes"];
-        if (choix == null && origine == null) return new string[0];
+        var habite = Version(dir, "Bâtiments (mode simple)"); bool tirets = habite != null && habite.Count > 1 && P(habite[1]["at"])[0] >= 10;
+        if (choix == null && origine == null && !tirets) return new string[0];
         var octets = File.ReadAllBytes(glb);
         int debut = 20 + lj + 8, bin = BitConverter.ToInt32(octets, 20 + lj);
         var acces = tete["accessors"].AsArray(); var vues = tete["bufferViews"].AsArray(); var maille = tete["meshes"][0];
@@ -747,8 +763,8 @@ public static class RapideLignes
         }
         var ajouts = new List<byte[]>();
         var dit = new List<string>();
-        if (choix == null) dit.Add("lignes : plus de portions, retour aux lignes de la génération");
-        else Peindre(dir, choix, octets, debut, bin, tete, maille, acces, vues, ajouts, dit);
+        if (choix == null && !tirets) dit.Add("lignes : plus de portions, retour aux lignes de la génération");
+        else Peindre(dir, choix ?? new JsonArray(), choix == null, tirets, octets, debut, bin, tete, maille, acces, vues, ajouts, dit);
 
         int total = bin + ajouts.Sum(a => a.Length);
         tete["buffers"][0]["byteLength"] = total;
@@ -767,7 +783,7 @@ public static class RapideLignes
         return dit.ToArray();
     }
 
-    static void Peindre(string dir, JsonArray choix, byte[] octets, int debut, int bin, JsonNode tete, JsonNode maille, JsonArray acces, JsonArray vues, List<byte[]> ajouts, List<string> dit)
+    static void Peindre(string dir, JsonArray choix, bool seulBords, bool tirets, byte[] octets, int debut, int bin, JsonNode tete, JsonNode maille, JsonArray acces, JsonArray vues, List<byte[]> ajouts, List<string> dit)
     {
         var stage = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "stage.json")));
         var prims = maille["primitives"].AsArray();
@@ -863,7 +879,13 @@ public static class RapideLignes
                 var ici = peints.LastOrDefault(p => m >= p.A && m <= p.B);
                 int s = ici != null ? ici.Style : partout;
                 if (s == 6) peint = false;
-                else if (bord < milieu) peint = s != 5;
+                else if (bord < milieu)
+                {   // les bords en tirets, comme sur une départementale ; par rangée de la route, pour des bouts droits
+                    double rang = double.MaxValue;
+                    if (tirets) for (int k = 0; k < 3; k++) { int o = pos + 12 * (int)BitConverter.ToUInt32(octets, oi + 4 * (t + k)); rang = Math.Min(rang, i * pas + (BitConverter.ToSingle(octets, o) - l[i][0]) * tx[i] + (BitConverter.ToSingle(octets, o + 8) - l[i][2]) * tz[i]); }
+                    peint = s != 5 && (!tirets || ((rang + 0.3) % 8 + 8) % 8 < 3.6);
+                }
+                else if (seulBords) peint = true;
                 else
                 {
                     double mini = ici != null ? 3 : s == 1 ? 5 : 4;
@@ -898,10 +920,27 @@ public static class RapideLignes
 }
 '@
 }
+# les détails d'avant s'en vont d'abord : le reste attend le sol de l'appli. Ils sont remis à la fin, par bosses.ps1
+try { & (Join-Path $PSScriptRoot 'details.ps1') -Ir (Resolve-Path $Ir).Path -Defaire } catch { Write-Host "détails : pas défaits ($($_.Exception.Message))" }
 [RapideLignes]::Deplanir((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
+try { & (Join-Path $PSScriptRoot 'talus.ps1') -Ir (Resolve-Path $Ir).Path } catch { Write-Host "talus : laissé tel quel ($($_.Exception.Message))" }
+# des maisons d'ici, de vraies façades, les vraies essences ; ce qui échoue laisse le décor de l'appli
+$dossier = (Resolve-Path $Ir).Path
+$niveau = 0; $n = @([RapideLignes]::Notes($dossier, 'Paysage (mode simple)')); if ($n.Count -gt 1) { $niveau = [int]([double[]]$n[1])[0] }   # Détails en plus : 0 aucun, 1 normal, 2 beaucoup
+foreach ($quoi in @(@('maisons', 'Bâtiments (mode simple)', 3), @('bord', 'Bâtiments (mode simple)', 1e9), @('foret', 'Forêts (mode simple)', 1))) {
+    try {
+        $notes = [RapideLignes]::Notes($dossier, $quoi[1])
+        $calage = $null
+        if ($notes.Count -gt $quoi[2]) { try { $calage = [RapideLignes]::Calage($dossier, $quoi[1]) } catch { Write-Host "$($quoi[0]) : relevés de l'IGN laissés de côté ($($_.Exception.Message))" } }
+        & (Join-Path $PSScriptRoot "$($quoi[0]).ps1") -Ir $dossier -Edits $notes -Calage $calage -Niveau $niveau
+    } catch { Write-Host "$($quoi[0]) : laissé tel quel ($($_.Exception.Message))" }
+}
+try { & (Join-Path $PSScriptRoot 'paysage.ps1') -Ir $dossier -Edits ([RapideLignes]::Notes($dossier, 'Paysage (mode simple)')) -Batiments ([RapideLignes]::Notes($dossier, 'Bâtiments (mode simple)')) }
+catch { Write-Host "paysage : laissé tel quel ($($_.Exception.Message))" }
 [RapideLignes]::Arbres((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
 [RapideLignes]::Tailles((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
 [RapideLignes]::Appliquer((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
 [RapideLignes]::Aplanir((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
+try { & (Join-Path $PSScriptRoot 'talus.ps1') -Ir (Resolve-Path $Ir).Path -Fin } catch { Write-Host "contrôle : non fait ($($_.Exception.Message))" }
 try { [RapideLignes]::Horizon((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ } }
 catch { Write-Host "horizon : laissé tel quel ($($_.Exception.Message))" }

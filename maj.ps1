@@ -7,7 +7,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $depot = "CaptainGrosCHEH/ACRSimpleSpecialGenerator"
 $annonce = "https://raw.githubusercontent.com/$depot/main/nouveautes.json"; $zip = "https://codeload.github.com/$depot/zip/refs/heads/main"
 if ($env:ACR_SSG_ESSAI) { $annonce = "$env:ACR_SSG_ESSAI/nouveautes.json"; $zip = "$env:ACR_SSG_ESSAI/pack.zip" }   # les essais
-$pieces = @("installer.ps1", "rapide.js", "bosses.ps1", "lignes.ps1", "partage.ps1", "maj.ps1", "version.txt", "fr/app.json")
+$pieces = @("installer.ps1", "rapide.js", "bosses.ps1", "lignes.ps1", "maisons.ps1", "foret.ps1", "bord.ps1", "paysage.ps1", "talus.ps1", "details.ps1", "facades/grange.dds", "partage.ps1", "maj.ps1", "version.txt", "fr/app.json")
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("acrssg-" + [Guid]::NewGuid().ToString("N"))
 $exe = $null; $code = 0
 function Lire([string]$f) { if (Test-Path -LiteralPath $f) { ([IO.File]::ReadAllText($f)).Trim() } else { "" } }
@@ -32,7 +32,7 @@ try {
             foreach ($e in $a.Entries) {
                 $r = $e.FullName.Replace("\", "/"); $i = $r.IndexOf("/"); if ($i -lt 0 -or $r.EndsWith("/")) { continue }   # le dossier que GitHub ajoute autour
                 $vers = [IO.Path]::GetFullPath((Join-Path $pack $r.Substring($i + 1))); $octets += $e.Length
-                if (-not $vers.StartsWith($fond, [StringComparison]::Ordinal) -or $octets -gt 50MB) { throw "Le fichier reçu n'est pas le bon." }
+                if (-not $vers.StartsWith($fond, [StringComparison]::Ordinal) -or $octets -gt 150MB) { throw "Le fichier reçu n'est pas le bon." }
                 [void][IO.Directory]::CreateDirectory((Split-Path $vers)); [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $vers, $false)
             }
         } finally { $a.Dispose() }

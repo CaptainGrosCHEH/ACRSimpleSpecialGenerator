@@ -182,3 +182,5 @@ public static class RapideBosses
 '@
 }
 [RapideBosses]::Appliquer((Resolve-Path $Ir).Path) | ForEach-Object { Write-Host $_ }
+# en tout dernier : les collines, le bord de la route et les talus
+try { & (Join-Path $PSScriptRoot 'details.ps1') -Ir (Resolve-Path $Ir).Path } catch { Write-Host "détails : laissé tel quel ($($_.Exception.Message))" }

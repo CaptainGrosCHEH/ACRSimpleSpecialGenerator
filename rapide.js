@@ -97,10 +97,18 @@ async function rapideEnregistrer() {
 // ---------- revêtement et variantes ----------
 const RAPIDE_REVETEMENTS = [
   ["auto", "Comme en vrai (OpenStreetMap)"],
-  ["TarmacSmooth", "Tout en asphalte"],
-  ["GravelHard", "Tout en gravier ferme"],
-  ["GravelFine", "Tout en gravier meuble"],
-  ["GravelHard dirt", "Tout en terre"],
+  ["TarmacSmooth", "Tout en asphalte (de la région)"],
+  ["TarmacSmooth montecarlo", "Asphalte usé, fissuré (Monte-Carlo)"],
+  ["TarmacSmooth alsace", "Asphalte clair et lisse (Alsace)"],
+  ["TarmacSmooth alsace_dark", "Asphalte sombre, récent (Alsace)"],
+  ["TarmacSmooth greece", "Asphalte vieilli, taché de terre (Grèce)"],
+  ["GravelHard", "Tout en gravier ferme, sombre (Galles)"],
+  ["GravelFine", "Tout en gravier meuble, clair (Grèce)"],
+  ["GravelFine elatia", "Tout en gravier clair et sec (Grèce, Elatia)"],
+  ["GravelHard dirt", "Tout en terre claire"],
+  ["GravelHard dirt_stony", "Tout en terre caillouteuse"],
+  ["GravelHard dirt_dark", "Tout en terre brune de forêt"],
+  ["GravelHard dirt_red", "Tout en terre rouge"],
   ["SnowSweden", "Tout en neige"],
 ];
 const RAPIDE_COURTE = "Version courte";
@@ -355,6 +363,8 @@ const RAPIDE_FAIRE = {
     const o = rapideSpeciale();
     await rapideRevetement(o, rapide.options.revetement);
     await rapideRegion(o);
+    if (!(rapide.prolonge && rapide.prolonge.id === o.stage_id)) await routeRemettre(o).catch((e) => { if (e instanceof RapideArret) throw e; routeJournal(`pas vérifiée (${e.message})`); rapide.notes.push(`Place de la route : pas vérifiée (${e.message})`); });
+    if (!(rapide.prolonge && rapide.prolonge.id === o.stage_id)) await routeSoigner(o).catch((e) => rapide.notes.push(`Tracé adouci : échec (${e.message})`));
     await solEcrire(o, rapide.options.sol);
     const decor = (await qualiteEcrire(o, rapide.options.qualite)) || rapide.decor === o.stage_id;
     await lignesEcrire(o, rapide.options.lignes);
@@ -373,6 +383,11 @@ const RAPIDE_FAIRE = {
         if (rapide.options.reel) await reelAjouter(rapideSpeciale());
       }
     }
+    await maisonsPoser(rapideSpeciale()).catch((e) => rapide.notes.push(`Maisons : échec (${e.message})`));
+    if (rapide.options.rallye) await voituresPoser(rapideSpeciale()).catch((e) => rapide.notes.push(`Voitures garées : échec (${e.message})`));
+    await foretPoser(rapideSpeciale()).catch((e) => rapide.notes.push(`Essences des arbres : échec (${e.message})`));
+    await solTalus(rapideSpeciale()).catch((e) => rapide.notes.push(`Talus : échec (${e.message})`));
+    await paysagePoser(rapideSpeciale()).catch((e) => rapide.notes.push(`Paysage : échec (${e.message})`));
     if (decor || bouge) await arbresDenses(rapideSpeciale()).catch((e) => rapide.notes.push(`Arbres en plus : échec (${e.message})`));
     await rapideVariantes(rapideSpeciale(), bouge);
     if (bouge) await chronoPanneaux(rapideSpeciale());
@@ -386,6 +401,7 @@ const RAPIDE_FAIRE = {
     // avant la récupération : c'est elle qui cherche les arbres et les bâtiments
     await api("set_scenery", o.label, { enabled: rapide.options.arbres });
     await qualiteEcrire(o, rapide.options.qualite);
+    await routeSoigner(o).catch((e) => rapide.notes.push(`Tracé adouci : échec (${e.message})`));
     await rapideEnregistrer();
   },
   recuperer: () => rapideReparable(() => startFetch([rapideSpeciale().label])),
@@ -399,10 +415,14 @@ const RAPIDE_FAIRE = {
         rapide.notes.push(`${quoi} : échec (${e.message})`);
       }
     };
+    await essayer("Fossés en terre", () => routeSoigner(o));
     if (rapide.options.bords) await essayer("Fossés, murs et glissières", () => api("roadside_generate", o.label, RAPIDE_BORDS));
     // avant les spectateurs : ils se tiennent à l'écart de ce qui borde la route
     if (rapide.options.reel) await essayer("Vrais murs, clôtures et haies", () => reelAjouter(o));
     await essayer("Style de la région", () => rapideRegion(o));
+    await essayer("Maisons", () => maisonsPoser(o));
+    await essayer("Essences des arbres", () => foretPoser(o));
+    await essayer("Paysage", () => paysagePoser(o));
     await essayer("Sol", () => solEcrire(o, rapide.options.sol));
     await essayer("Lignes peintes", () => lignesEcrire(o, rapide.options.lignes));
     if (rapide.options.rallye)
@@ -411,6 +431,7 @@ const RAPIDE_FAIRE = {
         const types = Object.values(v.groups).flat();
         await api("place_rally", o.label, types, { enabled: true });
       });
+    if (rapide.options.rallye) await essayer("Voitures garées", () => voituresPoser(o));
     if (rapide.options.inverse || rapide.options.courte) await essayer("Variantes", () => rapideVariantes(o));
     await rapideEnregistrer();
   },
@@ -712,6 +733,398 @@ async function rapideRegion(o) {
   const sol = await api("native_ground", o.label);
   const style = RAPIDE_SOLS[choix] || (choix === "auto" ? sol.style_here : null);
   if (style && sol.file && sol.config.enabled && sol.styles.includes(style) && sol.style !== style) await api("set_native_ground", o.label, { style });
+}
+
+// ---------- la route : sans les décrochements d'OpenStreetMap, des fossés en terre ----------
+// Un tracé d'OpenStreetMap a des points mal alignés : la route et ses lignes y font un coude. Il est adouci de 70 cm au
+// plus, puis repris en points réguliers (tous les 6 m). Une seule fois : chaque passage rentre un peu dans les virages.
+// L'appli enlève, en enregistrant, les points alignés : d'un point au suivant il reste 6, 12, 18 m…, et c'est à ça
+// qu'un tracé déjà adouci se reconnaît (toujours 6 m dans les virages, où aucun point n'est en trop).
+const ROUTE_PAS = 6;
+function routeDejaAdoucie(trace) {
+  const ky = 111195, kx = ky * Math.cos((trace[0][1] * Math.PI) / 180);
+  const e = trace.slice(1, -1).map((p, i) => Math.hypot((p[0] - trace[i][0]) * kx, (p[1] - trace[i][1]) * ky));
+  return e.length > 4 && e.filter((d) => d > 4 && Math.abs(d - Math.round(d / ROUTE_PAS) * ROUTE_PAS) < 0.02 * d + 0.12).length > 0.6 * e.length;
+}
+function routeAdoucie(trace) {
+  const [lon0, lat0] = trace[0], ky = 111195, kx = ky * Math.cos((lat0 * Math.PI) / 180);
+  const p = trace.map(([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * ky]).filter((q, i, t) => !i || Math.hypot(q[0] - t[i - 1][0], q[1] - t[i - 1][1]) > 0.05);
+  const s = [0];
+  for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+  const long = s[s.length - 1], ecarts = s.slice(1).map((v, i) => v - s[i]), moyen = long / ecarts.length;
+  if (long < 60 || (moyen < 7 && Math.sqrt(ecarts.reduce((t, e) => t + (e - moyen) ** 2, 0) / ecarts.length) < moyen * 0.2)) return null;
+  const n = Math.round(long / 2), pas = long / n, q = [];
+  for (let k = 0, i = 0; k <= n; k++) {
+    const m = Math.min(long, k * pas);
+    while (i < s.length - 2 && s[i + 1] < m) i++;
+    const u = (m - s[i]) / (s[i + 1] - s[i] || 1);
+    q.push([p[i][0] + u * (p[i + 1][0] - p[i][0]), p[i][1] + u * (p[i + 1][1] - p[i][1])]);
+  }
+  const large = 14, poids = Array.from({ length: large + 1 }, (_, j) => Math.exp(-0.5 * ((j * pas) / 9) ** 2));
+  const r = q.map(([x, y], k) => {
+    const bout = Math.min(large, k, n - k); // aux deux bouts, il ne bouge pas
+    let sx = 0, sy = 0, t = 0;
+    for (let j = -bout; j <= bout; j++) {
+      const w = poids[Math.abs(j)];
+      sx += w * q[k + j][0];
+      sy += w * q[k + j][1];
+      t += w;
+    }
+    const dx = sx / t - x, dy = sy / t - y, d = Math.hypot(dx, dy), f = d > 0.7 ? 0.7 / d : 1;
+    return [x + dx * f, y + dy * f];
+  });
+  const saut = Math.max(1, Math.round(6 / pas));
+  return r.filter((_, k) => k === n || (k % saut === 0 && k < n - saut / 2)).map(([x, y]) => [+(lon0 + x / kx).toFixed(7), +(lat0 + y / ky).toFixed(7)]);
+}
+// ---------- la route qui a glissé ----------
+// Jusqu'à la 1.2, le tracé était adouci à chaque génération : il coupait un peu plus les virages, jusque dans la falaise
+// ou les maisons. Le vrai est redemandé, d'une ligne droite à l'autre (là, il n'a pas bougé), et la largeur choisie le suit.
+const routeJournal = (t) => { try { window.pywebview.api.page_error(`route : ${t}`); } catch { /* le journal attendra */ } };
+const GLISSE = { pas: 350, min: 2, max: 32 }; // m
+async function routeVraie(trace) {
+  const l = coupureMesure(trace), cap = (d) => { const a = l.en(d - 12), b = l.en(d + 12); return Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]); };
+  const courbe = (d) => Math.max(...[-24, -12, 12, 24].map((x) => Math.abs(photosAngle(((cap(d + x) - cap(d)) * 180) / Math.PI))));
+  let reperes = [0];
+  while (l.long - reperes.at(-1) > GLISSE.pas * 1.5) {
+    let mieux = null;
+    for (let d = reperes.at(-1) + GLISSE.pas * 0.6; d <= Math.min(l.long - 60, reperes.at(-1) + GLISSE.pas * 1.4); d += 6) { const c = courbe(d); if (!mieux || c < mieux.c) mieux = { d, c }; }
+    reperes.push(mieux.d);
+  }
+  reperes.push(l.long);
+  // de repère en repère par les vraies routes. Un repère tombé sur une route d'à côté fait un aller-retour ou un détour :
+  // il est retiré, et le tronçon va plus loin
+  const demander = async () => {
+    const pts = reperes.map((d) => l.en(d).map((v) => +v.toFixed(7)));
+    let r = await ignApi("draw_through", pts, null, true).catch(() => null);
+    if (!r || !r.legs) r = await IGN_FAIRE.draw_through(pts, null, true).catch(() => null);
+    return r && r.legs && r.legs.length === pts.length - 1 ? r.legs : null;
+  };
+  const sens = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI;
+  // revenir sur ses pas, et non tourner dans une épingle : le bout le plus court est couché sur l'autre
+  const couche = (a, b, c) => { const [p, q] = ignLoin(a, b) < ignLoin(b, c) ? [a, c] : [c, a], k = ignLoin(b, p) / (ignLoin(b, q) || 1); return ignLoin(p, [b[0] + k * (q[0] - b[0]), b[1] + k * (q[1] - b[1])]) < Math.min(3, ignLoin(b, p) * 0.35); };
+  const demiTour = (t) => t.some((p, i) => i > 1 && Math.abs(photosAngle(sens(t[i - 1], p) - sens(t[i - 2], t[i - 1]))) > 140 && couche(t[i - 2], t[i - 1], p));
+  const net = (t) => t.filter((p, i) => !i || ignLoin(t[i - 1], p) > 0.3);
+  let morceaux = [];
+  for (let tour = 0; tour < 12; tour++) {
+    if (rapide.stop) throw new RapideArret();
+    const legs = await demander();
+    if (!legs) throw new Error("les routes ne répondent pas");
+    // les repères eux-mêmes ont glissé : seuls les points de la route restent (et les deux bouts de la spéciale)
+    morceaux = legs.map((c, i) => {
+      const vieux = l.part(reperes[i], reperes[i + 1]), vrai = net(c);
+      const ecart = coupureEcart(vieux, vrai), bon = ecart <= (c.length < 3 ? 3 : GLISSE.max) && // deux points : l'appli n'a trouvé aucune route
+        coupureMesure(vrai).long < (reperes[i + 1] - reperes[i]) * 1.15 + 25;
+      return { vieux, bon, points: vrai.slice(i ? 1 : 0, i < legs.length - 1 ? -1 : undefined) };
+    });
+    const enTrop = new Set();
+    morceaux.forEach((m, i) => {
+      const autour = net([...(i ? morceaux[i - 1].points.slice(-3) : []), ...m.points.slice(0, 3)]);
+      if (i && demiTour(autour)) enTrop.add(i);
+      if (!m.bon) enTrop.add(i && (i === morceaux.length - 1 || tour % 2) ? i : i + 1);
+    });
+    const reste = reperes.filter((_, i) => !enTrop.has(i) || i === 0 || i === reperes.length - 1);
+    if (reste.length === reperes.length) break;
+    if (tour < 11 && reste.length > 1) reperes = reste;
+  }
+  const neuf = net(morceaux.flatMap((m) => (m.bon ? m.points : m.vieux)));
+  const bons = morceaux.map((m, i) => (m.bon ? reperes[i + 1] - reperes[i] : 0)).reduce((a, b) => a + b, 0);
+  if (demiTour(neuf) && !demiTour(l.part(0, l.long))) throw new Error("un aller-retour dans les routes trouvées");
+  return { trace: neuf, pire: bons ? coupureEcart(l.part(0, l.long), neuf) : 0, part: bons / l.long };
+}
+// les bords choisis à la main, reposés le long du nouveau tracé : la même largeur, au même endroit
+function routeBords(trace, bords) {
+  const g = bords.find((b) => b.side === "left"), d = bords.find((b) => b.side === "right");
+  if (!g || !d || g.coords.length !== d.coords.length) return [];
+  const [lon0, lat0] = trace[0], ky = 111195, kx = ky * Math.cos((lat0 * Math.PI) / 180), xy = ([lat, lon]) => [(lon - lon0) * kx, (lat - lat0) * ky];
+  const large = g.coords.map((p, i) => { const a = xy(p), b = xy(d.coords[i]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; });
+  const m = [0];
+  for (let i = 1; i < trace.length; i++) m.push(m[i - 1] + ignLoin(trace[i - 1], trace[i]));
+  const ligne = { lat: trace.map((p) => p[1]), lon: trace.map((p) => p[0]), m }, r = photosRoute(ligne), n = [];
+  let i = 0;
+  for (let k = 0; k < m.length; k++) { // le plus proche, sans sauter à l'autre bras d'une épingle
+    const loin = (j) => Math.hypot(large[j][0] - r.x[k], large[j][1] - r.y[k]);
+    let j = i;
+    for (let q = Math.max(0, i - 5); q < Math.min(large.length, i + 45); q++) if (loin(q) < loin(j)) j = q;
+    i = j;
+    n.push(large[j][2]);
+  }
+  const doux = n.map((_, k) => { const v = n.slice(Math.max(0, k - 1), k + 2); return Math.max(3, v.reduce((a, b) => a + b, 0) / v.length); });
+  return routeFinir({ ligne: { ...ligne, left_m: doux.map((w) => w / 2), right_m: doux.map((w) => w / 2) } }).bords;
+}
+async function routeRemettre(o) {
+  const dire = (t) => { rapide.infos.push(t); routeJournal(t); };
+  if (rapide.glisseNon === o.stage_id) return routeJournal("laissée où elle est, comme demandé");
+  rapide.detail = "je compare la route avec la vraie…";
+  rapideDetail();
+  const connu = routeDejaAdoucie(o.trace), v = await routeVraie(o.trace);
+  routeJournal(`${o.trace.length} points, ${connu ? "adoucie" : "autre tracé"}, ${Math.round(v.part * 100)} % reconnus, écart ${v.pire.toFixed(1)} m`);
+  if (v.part < 0.5) throw new Error("les vraies routes n'ont pas été reconnues ici");
+  const adouci = routeAdoucie(v.trace) || v.trace, ecart = v.pire < GLISSE.min ? v.pire : coupureEcart(o.trace, adouci);
+  if (ecart < (connu ? GLISSE.min : 4)) return dire("La route est à sa vraie place."); // un tracé dessiné ou importé n'est pas au mètre près
+  if (!confirm(`La route de cette spéciale n'est pas à sa place : jusqu'à ${Math.round(ecart)} m d'écart avec la vraie dans les virages.\n\nLa remettre à sa place ? (conseillé)\nLes largeurs choisies sont gardées. Une portion « Sinueuse » ou « Toute droite » serait à refaire.`)) {
+    rapide.glisseNon = o.stage_id;
+    return dire(`La route reste où elle est, à ${Math.round(ecart)} m de la vraie dans certains virages.`);
+  }
+  const bords = ((await api("road_edges", o.label)).drawn) || [], neufs = bords.length ? routeBords(adouci, bords) : [];
+  await api("set_line", o.label, adouci);
+  if (bords.length) await api("set_road_edges", o.label, neufs);
+  Object.assign(o, await api("outline", o.label));
+  updateSave();
+  rapide.chrono = rapide.decor = o.stage_id; // arbres, maisons et panneaux se cherchent de nouveau
+  dire(`La route est revenue à sa vraie place (jusqu'à ${Math.round(ecart)} m de décalage dans les virages).${v.part < 0.995 ? ` ${Math.round((1 - v.part) * 100)} % n'a pas pu être vérifié.` : ""}`);
+}
+async function routeSoigner(o) {
+  const regle = ((await api("road_edges", o.label).catch(() => null)) || {}).drawn || []; // une largeur choisie tient au tracé
+  const trace = regle.length || routeDejaAdoucie(o.trace) ? null : routeAdoucie(o.trace);
+  if (trace) {
+    await api("set_line", o.label, trace);
+    Object.assign(o, await api("outline", o.label));
+  }
+  const x = (await api("looks")).stages[o.label], bords = x && x.advanced && x.advanced.roadside;
+  if (bords && bords.ditch_finish === "concrete") await api("set_look", o.label, { advanced: { roadside: { ditch_finish: "earth" } } }); // le béton de l'appli
+}
+
+// ---------- les maisons : celles de la région, de vraies façades, les matériaux relevés par l'IGN ----------
+// noté dans une version des notes que l'appli ne lit pas ; maisons.ps1 s'en sert à l'installation :
+// [région, toit], [asphalte + 10 si bord habité, choix du toit], puis par bâtiment [lon, lat], [toit x 10 + genre, murs], puis des repères sur la route
+const MAISONS_NOM = "Bâtiments (mode simple)";
+const MAISONS_TOITS = [["auto", "D'après les vrais bâtiments"], ["1", "Tuiles rouges"], ["2", "Tuiles canal claires"], ["3", "Ardoises"], ["non", "Comme dans l'appli (sans nos façades)"]];
+const MAISONS_PLUS = 2500; // points au plus
+const maisonsVersion = (notes) => ((notes.versions || {}).others || []).find((x) => x.name === MAISONS_NOM);
+function maisonsDepuis(notes) { // le choix noté : le toit en dizaines dit s'il a été choisi à la main
+  const v = maisonsVersion(notes);
+  if (!v) return "auto";
+  const [region, toit] = v.edits[0].at, choisi = v.edits[1].at[1];
+  return choisi === 9 ? "non" : choisi ? String(toit) : "auto";
+}
+const maisonsHabite = (notes) => { const v = maisonsVersion(notes); return !v || v.edits[1].at[0] >= 10 || v.edits[1].at[0] === 2; }; // 2 : notée avant que ça existe
+function maisonsArdoise(o) { // là où l'ardoise domine, quand l'IGN ne dit rien
+  const [lon, lat] = o.trace[Math.floor(o.trace.length / 2)];
+  return (lat > 47 && lon < 0.5) || (lat > 49.6 && lon > 3.8 && lon < 5.5) || (lat > 44.4 && lat < 45.5 && lon > 2.1 && lon < 3.1) || (lat < 43.2 && lon > -1 && lon < 1.2);
+}
+const maisonsChiffre = (code) => +(String(code || "").match(/[1-9]/) || [0])[0];
+function maisonsFiche(p, aire) {
+  let murs = maisonsChiffre(p.materiaux_des_murs), genre = 0;
+  const toit = maisonsChiffre(p.materiaux_de_la_toiture), nature = p.nature || "", usage = p.usage_1 || "";
+  if (murs === 2) murs = 1;
+  if (/glise|hapelle|donjon|hâteau/i.test(nature)) [murs, genre] = [1, 4];
+  else if (/serre/i.test(nature)) genre = 3;
+  else if (usage === "Agricole" || /agricole/i.test(nature)) genre = p.construction_legere || aire > 260 ? 3 : 2;
+  else if (usage === "Industriel" || /^Commercial/.test(usage)) genre = aire > 250 ? 3 : 1;
+  else if (p.construction_legere) genre = aire > 120 ? 3 : 4;
+  else if (usage === "Annexe") genre = aire < 60 ? 4 : 0;
+  else if (usage === "Résidentiel") genre = murs === 6 ? 4 : 1;
+  return murs * 100 + (toit === 9 ? 0 : toit) * 10 + genre;
+}
+async function maisonsDemander(route, loin) {
+  const vus = new Map();
+  for (const bbox of routeMorceaux(route, loin)) {
+    const q = new URLSearchParams({ SERVICE: "WFS", VERSION: "2.0.0", REQUEST: "GetFeature", TYPENAMES: "BDTOPO_V3:batiment", OUTPUTFORMAT: "application/json", SRSNAME: "CRS:84", COUNT: 1000, BBOX: `${bbox},CRS:84` });
+    const r = await fetch(`${REEL_IGN}?${q}`, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`l'IGN ne répond pas (${r.status})`);
+    for (const f of (await r.json()).features || []) {
+      const g = f.geometry || {}, tour = g.type === "Polygon" ? g.coordinates[0] : g.type === "MultiPolygon" ? g.coordinates[0][0] : null;
+      if (!tour || tour.length < 4 || vus.has(f.id)) continue;
+      const pts = tour.map(([lon, lat]) => route.xy(lon, lat));
+      let a = 0, x = 0, y = 0;
+      const [x0, y0] = pts[0];
+      for (let i = 1; i < pts.length; i++) {
+        const c = (pts[i - 1][0] - x0) * (pts[i][1] - y0) - (pts[i][0] - x0) * (pts[i - 1][1] - y0);
+        a += c / 2;
+        x += (c * (pts[i - 1][0] + pts[i][0] - 2 * x0)) / 6;
+        y += (c * (pts[i - 1][1] + pts[i][1] - 2 * y0)) / 6;
+      }
+      if (Math.abs(a) < 8) continue;
+      const milieu = [x0 + x / a, y0 + y / a], code = maisonsFiche(f.properties || {}, Math.abs(a));
+      const { d } = route.presXY(...milieu);
+      if (!code || d > loin) continue;
+      // un grand bâtiment est coupé en morceaux par l'appli : quelques points dedans, pas seulement son milieu
+      const points = [milieu, ...(Math.abs(a) > 130 ? pts.slice(1, 9).map((p) => [(p[0] + milieu[0]) / 2, (p[1] + milieu[1]) / 2]) : [])];
+      vus.set(f.id, { d, code, points: points.map((p) => route.ll(...p).map((v) => +v.toFixed(6)).reverse()) });
+    }
+  }
+  return [...vus.values()].sort((p, q) => p.d - q.d).map(({ code, points }) => ({ code, points }));
+}
+async function maisonsPoser(o, choix, habite) { // habite : murets, poteaux, fils et herbes hautes
+  const notes = await api("pacenote_view", o.label, null), { config } = await api("scenery", o.label);
+  if (choix == null) choix = maisonsDepuis(notes);
+  if (habite == null) habite = maisonsHabite(notes);
+  const pays = (state.file.location && state.file.location.country) || "", midi = config.palette === "mediterranean" || (config.palette === "auto" && rapideMidi(o));
+  let region = config.palette === "boreal" ? 0 : pays === "FR" ? (midi ? 2 : 1) : ["BE", "CH", "LU", "DE"].includes(pays) && !midi ? 1 : 0;
+  const vue = await api("roadside_view", o.label);
+  if (!region || !vue.built) return maisonsVersion(notes) && vue.built ? versionPoser(o, MAISONS_NOM, null) : null;
+  const route = photosRoute(vue.line); // l'asphalte reste celui de Monte-Carlo, gris et usé : celui d'Alsace tire sur le marron
+  let batis = [];
+  if (choix !== "non" && pays === "FR" && config.enabled && config.buildings) {
+    const loin = Math.min(260, config.max_distance_m + 25);
+    try {
+      batis = await reelGarder("batiments", JSON.stringify(routeMorceaux(route, loin)), () => maisonsDemander(route, loin));
+    } catch (e) {
+      rapide.notes.push(`Vrais matériaux des maisons : l'IGN n'a pas répondu (${e.message}). Les façades sont choisies selon la région.`);
+    }
+  }
+  const toits = batis.map((b) => Math.floor(b.code / 10) % 10).filter((t) => t === 1 || t === 2), ardoises = toits.filter((t) => t === 2).length;
+  const [, lat] = o.trace[Math.floor(o.trace.length / 2)];
+  const auto = (toits.length > 7 ? ardoises > toits.length / 2 : pays === "FR" && maisonsArdoise(o)) ? 3 : pays === "FR" && lat < 46.4 ? 2 : 1;
+  const n = Math.min(60, Math.max(8, Math.round(route.long / 100)));
+  const reperes = Array.from({ length: n }, (_, i) => {
+    const p = route.en((route.long * (i + 0.5)) / n), [y, x] = route.ll(p.x, p.y);
+    return { at: [x, y], delete: true };
+  });
+  const points = batis.flatMap((b) => b.points.map((p) => [{ at: p }, { at: [b.code % 100, Math.floor(b.code / 100)] }])).slice(0, MAISONS_PLUS).flat();
+  const r = await versionPoser(o, MAISONS_NOM, [
+    { at: [choix === "non" ? 0 : region, choix === "auto" || choix === "non" ? auto : +choix] },
+    { at: [habite ? 10 : 0, choix === "non" ? 9 : choix === "auto" ? 0 : 1] },
+    ...points, ...reperes,
+  ]);
+  if (batis.length) rapide.infos.push(`Matériaux et types de ${batis.length} vrais bâtiments relevés auprès de l'IGN.`);
+  return r;
+}
+
+// des voitures garées devant les vraies maisons, dans les lignes droites ; elles se reconnaissent, comme les arbres
+// ajoutés, au 3 qui finit leur position
+const VOITURES = [["hatchback", ["white", "black", "blue", "red"]], ["sedan", ["white", "gray", "black", "blue"]], ["estate", ["white", "gray", "black", "blue"]], ["mpv", ["white", "black", "blue", "beige"]], ["suv", ["white", "gray", "blue", "red"]]];
+const VOITURES_PLUS = 40;
+const voitureAjoutee = (x) => x.kind === "parked_car" && x.at.every((v) => Math.round(Math.abs(v) * 1e7) % 10 === 3);
+async function voituresPoser(o) {
+  const [vue, rally, notes] = await Promise.all([api("roadside_view", o.label), api("rally_view", o.label), api("pacenote_view", o.label, null)]);
+  const autres = (rally.objects || []).filter((x) => !voitureAjoutee(x)), ajout = [], v = maisonsVersion(notes);
+  if (vue.built && v && maisonsHabite(notes)) {
+    const decor = await api("scenery_view", o.label).catch(() => ({})), route = photosRoute(vue.line);
+    const murs = (decor.buildings || []).map((a) => a.map(([lon, lat]) => route.xy(lon, lat))).filter((a) => a.length > 2);
+    const dedans = (x, y) => murs.some((a) => {
+      let dans = false;
+      for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
+        const [x1, y1] = a[j], dx = a[i][0] - x1, dy = a[i][1] - y1, u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - x1 - u * dx, y - y1 - u * dy) < 1.6) return true; // contre le mur, ou dans l'épaisseur du nôtre
+        if (a[i][1] > y !== y1 > y && x < (dx * (y - a[i][1])) / dy + a[i][0]) dans = !dans;
+      }
+      return dans;
+    });
+    const pris = autres.flatMap((x) => (x.at ? [x.at] : x.line || [])).map((p) => route.xy(...p));
+    const large = (cote, m) => vue.line[cote][route.en(m).i];
+    for (let i = 2; i + 1 < v.edits.length && !v.edits[i].delete && ajout.length < VOITURES_PLUS; i += 2) {
+      const genre = v.edits[i + 1].at[0] % 10, [bx, by] = route.xy(...v.edits[i].at), { m, d } = route.presXY(bx, by);
+      const hasard = (k) => { const h = Math.sin(m * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+      if (genre > 1 || d > 30 || m < 180 || m > route.long - 120 || hasard(1) > 0.4) continue;
+      const cap = route.cap(m), tourne = Math.abs(((route.cap(m + 14) - route.cap(m - 14) + 540) % 360) - 180);
+      if (tourne > 9) continue;
+      const p = route.en(m), r = (cap * Math.PI) / 180, droite = (bx - p.x) * Math.cos(r) - (by - p.y) * Math.sin(r) > 0, cote = droite ? "right" : "left";
+      if ((vue.runs || []).some((x) => x.side === cote && x.from_m < m + 6 && x.to_m > m - 6)) continue;
+      const loin = large(`${cote}_m`, m) + 1.4, q = [p.x + (droite ? 1 : -1) * Math.cos(r) * loin, p.y - (droite ? 1 : -1) * Math.sin(r) * loin];
+      if (pris.some((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) < 14)) continue;
+      if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => dedans(q[0] + k * Math.sin(r), q[1] + k * Math.cos(r)))) continue;
+      pris.push(q);
+      const [lat, lon] = route.ll(...q), fin = (c) => +(Math.round(Math.abs(c) * 1e6) / 1e6 + 3e-7).toFixed(7) * (c < 0 ? -1 : 1), [model, couleurs] = VOITURES[Math.floor(hasard(2) * VOITURES.length)];
+      ajout.push({ kind: "parked_car", at: [fin(lon), fin(lat)], heading: rallyeRond(cap + (droite ? 0 : 180)), model, color: couleurs[Math.floor(hasard(3) * couleurs.length)] });
+    }
+  }
+  if (ajout.length || autres.length !== (rally.objects || []).length) await api("set_rally", o.label, { enabled: true, objects: [...autres, ...ajout] });
+  if (ajout.length) rapide.infos.push(`${ajout.length} voitures garées près des maisons.`);
+}
+
+// ---------- les vraies essences d'arbres : la carte des forêts de l'IGN (BD Forêt V2) ----------
+// noté comme les bâtiments ; foret.ps1 s'en sert à l'installation : [1, région], puis par contour
+// [essence, trou], [points % 100, centaines] et ses points [lon, lat], puis des repères sur la route
+const FORET_NOM = "Forêts (mode simple)";
+const FORET_PLUS = 9000; // points au plus
+const foretVersion = (notes) => ((notes.versions || {}).others || []).find((x) => x.name === FORET_NOM);
+const foretDepuis = (notes) => { const v = foretVersion(notes); return v && !v.edits[0].at[0] ? "non" : "auto"; };
+function foretEssence(p) { // 1 feuillus, 2 sapins et douglas, 3 pins, 4 mélèzes, 5 mélangé, 6 pins du Midi
+  const e = p.essence || "", t = `${e} ${p.tfv || ""}`;
+  if (/alep|maritime|parasol|pignon|laricio/i.test(t)) return 6;
+  if (/mélèze/i.test(t) && !/feuillus/i.test(t)) return 4;
+  if (/mixte/i.test(e) || /mixte/i.test(p.tfv_g11 || "")) return 5;
+  if (/\bpins?\b/i.test(t)) return 3;
+  if (/sapin|épicéa|douglas|conifère/i.test(t)) return 2;
+  return /feuillu|chêne|hêtre|châtaignier|robinier|peupl/i.test(t) ? 1 : 0;
+}
+// un contour allégé : 5 m près de la route, 40 m au loin, sans jamais rentrer dans la bande utile
+function foretAlleger(pts, axe, loin) {
+  const serre = pts.map(([x, y]) => (axe.some((q) => Math.hypot(q.x - x, q.y - y) < loin + 80) ? 5 : 40));
+  const garde = new Uint8Array(pts.length), pile = [[0, pts.length - 1]];
+  garde[0] = garde[pts.length - 1] = 1;
+  while (pile.length) {
+    const [a, b] = pile.pop(), [ax, ay] = pts[a], dx = pts[b][0] - ax, dy = pts[b][1] - ay, l2 = dx * dx + dy * dy;
+    let pire = 1, ou = -1;
+    for (let i = a + 1; i < b; i++) {
+      const u = l2 ? Math.max(0, Math.min(1, ((pts[i][0] - ax) * dx + (pts[i][1] - ay) * dy) / l2)) : 0;
+      const d = Math.hypot(pts[i][0] - ax - u * dx, pts[i][1] - ay - u * dy) / serre[i];
+      if (d > pire) [pire, ou] = [d, i];
+    }
+    if (ou > 0) {
+      garde[ou] = 1;
+      pile.push([a, ou], [ou, b]);
+    }
+  }
+  return pts.filter((_, i) => garde[i]);
+}
+async function foretDemander(route, loin) {
+  const vus = new Map(), axe = [];
+  for (let m = 0; m < route.long; m += 30) axe.push(route.en(m));
+  axe.push(route.en(route.long));
+  const petits = routeMorceaux(route, loin).map((b) => b.split(",").map(Number));
+  for (let k = 0; k < petits.length; k += 4) { // par 1,6 km : les grands bois reviendraient à chaque morceau
+    const g = petits.slice(k, k + 4), bbox = [Math.min(...g.map((b) => b[0])), Math.min(...g.map((b) => b[1])), Math.max(...g.map((b) => b[2])), Math.max(...g.map((b) => b[3]))];
+    const q = new URLSearchParams({ SERVICE: "WFS", VERSION: "2.0.0", REQUEST: "GetFeature", TYPENAMES: "LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", OUTPUTFORMAT: "application/json", SRSNAME: "CRS:84", COUNT: 1000, BBOX: `${bbox},CRS:84` });
+    const r = await fetch(`${REEL_IGN}?${q}`, { signal: AbortSignal.timeout(90000) });
+    if (!r.ok) throw new Error(`l'IGN ne répond pas (${r.status})`);
+    for (const f of (await r.json()).features || []) {
+      const essence = foretEssence(f.properties || {}), geo = f.geometry || {};
+      if (!essence || vus.has(f.id)) continue;
+      const polys = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+      vus.set(f.id, polys.map((p) => ({ essence, tours: p.map((t) => foretAlleger(t.map(([lon, lat]) => route.xy(lon, lat)), axe, loin)).filter((t, i) => !i || t.length > 3) }))
+        .filter((p) => p.tours[0].length > 3)
+        .map((p) => ({ essence: p.essence, tours: p.tours.map((t) => t.map((q) => route.ll(...q).map((v) => +v.toFixed(5)).reverse())) })));
+    }
+  }
+  return [...vus.values()].flat();
+}
+async function foretPoser(o, choix) {
+  const notes = await api("pacenote_view", o.label, null), { config } = await api("scenery", o.label);
+  if (choix == null) choix = foretDepuis(notes);
+  const pays = (state.file.location && state.file.location.country) || "", vue = await api("roadside_view", o.label);
+  if (!vue.built) return null;
+  if (pays !== "FR" || config.palette === "boreal" || !config.enabled || !config.trees) return foretVersion(notes) ? versionPoser(o, FORET_NOM, null) : null;
+  if (choix === "non") return versionPoser(o, FORET_NOM, [{ at: [0, 0] }]);
+  const route = photosRoute(vue.line), loin = Math.max(config.max_distance_m, config.far_trees_m) + 20;
+  const bois = await reelGarder("forets", JSON.stringify(routeMorceaux(route, loin)), () => foretDemander(route, loin));
+  const midi = config.palette === "mediterranean" || (config.palette === "auto" && rapideMidi(o));
+  const edits = [{ at: [1, midi ? 2 : 1] }];
+  for (const b of bois) {
+    const n = b.tours.reduce((s, t) => s + t.length + 2, 0);
+    if (edits.length + n > FORET_PLUS) continue;
+    b.tours.forEach((t, i) => edits.push({ at: [b.essence, i ? 1 : 0] }, { at: [t.length % 100, Math.floor(t.length / 100)] }, ...t.map((at) => ({ at }))));
+  }
+  const n = Math.min(60, Math.max(8, Math.round(route.long / 100)));
+  for (let i = 0; i < n; i++) {
+    const p = route.en((route.long * (i + 0.5)) / n), [y, x] = route.ll(p.x, p.y);
+    edits.push({ at: [x, y], delete: true });
+  }
+  if (bois.length) rapide.infos.push(`Essences des arbres relevées dans ${bois.length} bois de la carte de l'IGN.`);
+  return versionPoser(o, FORET_NOM, edits);
+}
+
+// ---------- le paysage au loin ----------
+// les bâtiments et les routes de l'IGN au-delà de ceux de l'appli : ajoutés à l'installation par paysage.ps1, jamais solides
+const PAYSAGE_NOM = "Paysage (mode simple)", PAYSAGE = 500;
+const PAYSAGE_LOIN = [[0, "Aucun"], [300, "300 m"], [500, "500 m"], [1000, "1 km"], [1500, "1,5 km (ville : lourd)"]].map(([m, t]) => [String(m), t]);
+const paysageVersion = (notes) => ((notes.versions && notes.versions.others) || []).find((x) => x.name === PAYSAGE_NOM);
+const paysageFrance = () => ((state.file.location && state.file.location.country) || "") === "FR";
+function paysageDepuis(notes) {
+  const v = paysageVersion(notes);
+  return v ? Math.round(v.edits[0].at[0] * 100) : paysageFrance() ? PAYSAGE : 0;
+}
+// ce que details.ps1 ajoute en dernier : vrai sol et bois sur les collines, rochers, plantes, volets et gouttières
+const DETAILS = [["0", "Aucun"], ["1", "Normal"], ["2", "Beaucoup (plus lourd)"]];
+const detailsDepuis = (notes) => { const v = paysageVersion(notes); return v && v.edits[1] ? v.edits[1].at[0] : 1; };
+async function paysagePoser(o, loin, details) {
+  const notes = await api("pacenote_view", o.label, null), { config } = await api("scenery", o.label);
+  if (loin == null || !paysageFrance()) loin = paysageFrance() ? paysageDepuis(notes) : 0;
+  if (details == null) details = detailsDepuis(notes);
+  const pres = Math.max(25, config.enabled && config.buildings ? config.max_distance_m - 10 : 0);
+  const ats = [[loin / 100, pres / 100], [details, 0]], v = paysageVersion(notes);
+  return v && String(v.edits.map((e) => e.at)) === String(ats) ? notes : versionPoser(o, PAYSAGE_NOM, ats.map((at) => ({ at })));
 }
 
 // ---------- les vrais bords de route ----------
@@ -1366,7 +1779,7 @@ const QUALITES = [ // herbe (m du bord, densité), arbres et maisons proches, ar
   ["beau", "Beau (plus lourd)", { ground_cover: true, grass_density: "dense", cover_band_m: 25, max_distance_m: 100, far_trees_m: 240 }],
 ];
 const SOLS_ASPECT = [
-  ["auto", "Textures du jeu, selon la région"], ["photo", "Photo aérienne réelle"], ["alsace", "Textures du jeu : Alsace"],
+  ["auto", "Selon la région (herbe sèche dans la moitié sud)"], ["ete", "Herbe sèche d'été"], ["photo", "Photo aérienne réelle"], ["alsace", "Textures du jeu : Alsace"],
   ["monte_carlo", "Textures du jeu : Monte-Carlo"], ["greece", "Textures du jeu : Grèce"], ["wales", "Textures du jeu : pays de Galles"],
 ];
 async function qualiteLire(o) {
@@ -1388,9 +1801,22 @@ async function solEcrire(o, choix) {
     if (sol.config.enabled) await api("set_native_ground", o.label, { enabled: false });
     return;
   }
+  const seche = choix === "ete" || (choix === "auto" && state.file.location && state.file.location.country === "FR" && o.trace[Math.floor(o.trace.length / 2)][1] < 46.6);
+  if (choix === "ete") choix = "auto";
   const style = choix === "auto" ? RAPIDE_SOLS[rapideMidi(o) ? "mediterranean" : ""] || sol.style_here : choix;
   if (!sol.config.enabled) await api("set_native_ground", o.label, { enabled: true });
   if (sol.style !== style && sol.styles.includes(style)) await api("set_native_ground", o.label, { style });
+  if (seche) await api("set_native_ground", o.label, { grass: "dry" });
+  await solTalus(o);
+}
+// les pentes : l'appli y met de la roche claire triangle par triangle, en dents de scie, sur une terre orange. Ici, de la
+// terre brune, et de la roche brune seulement sur les vraies parois
+async function solTalus(o) {
+  const { config: c, file } = await api("native_ground", o.label);
+  if (!file || !c.enabled) return;
+  const x = c.rock_slope_deg === 55 ? { rock_slope_deg: 70 } : {};
+  if (c.grass === "dry" && c.dirt === "mud") Object.assign(x, { dirt: "soil", rock: "lichen" });
+  if (Object.keys(x).length) await api("set_native_ground", o.label, x);
 }
 // ---------- l'onglet Décor ----------
 const DECOR_CLES = ["enabled", "trees", "buildings", "ground_cover", "grass_density", "cover_band_m", "max_distance_m", "far_trees_m", "palette"];
@@ -1405,9 +1831,9 @@ const SOL_CLES = ["enabled", "grass", "dirt", "rock", "verge"];
 async function decorLire(o, notes) {
   const [d, sol] = await Promise.all([api("scenery", o.label), api("native_ground", o.label)]);
   const prendre = (x, cles) => Object.fromEntries(cles.filter((k) => k in x).map((k) => [k, x[k]]));
-  return { config: prendre(d.config, DECOR_CLES), support: d.support, sol: prendre(sol.config, SOL_CLES), aspect: !sol.config.enabled ? "photo" : sol.style, densite: densiteDepuis(notes) };
+  return { config: prendre(d.config, DECOR_CLES), support: d.support, sol: prendre(sol.config, SOL_CLES), aspect: !sol.config.enabled ? "photo" : sol.style === "custom" && sol.config.grass === "dry" ? "ete" : sol.style, densite: densiteDepuis(notes), toits: maisonsDepuis(notes), habite: maisonsHabite(notes), essences: foretDepuis(notes), paysage: paysageDepuis(notes), details: detailsDepuis(notes) };
 }
-async function decorPoser(o, { config, sol, densite }) {
+async function decorPoser(o, { config, sol, densite, toits, habite, essences, paysage, details }) {
   const avant = objets.decor;
   const change = Object.fromEntries(Object.entries(config || {}).filter(([k, v]) => avant.config[k] !== v));
   if (Object.keys(change).length) await api("set_scenery", o.label, change);
@@ -1415,6 +1841,18 @@ async function decorPoser(o, { config, sol, densite }) {
   else if (sol) await api("set_native_ground", o.label, sol);
   if (densite != null && densite !== avant.densite)
     objets.notes = await versionPoser(o, ARBRES_NOM, densite === 1 ? null : [{ at: [densite, 0] }, ...lignesReperes().map((at) => ({ at, delete: true }))]);
+  if (essences != null && essences !== avant.essences) {
+    const n = await foretPoser(o, essences);
+    if (n) objets.notes = n;
+  }
+  if ((toits != null && toits !== avant.toits) || (habite != null && habite !== avant.habite)) {
+    const n = await maisonsPoser(o, toits, habite);
+    if (n) objets.notes = n;
+  }
+  if ((paysage != null && paysage !== avant.paysage) || (details != null && details !== avant.details) || "max_distance_m" in change || "buildings" in change || "enabled" in change) {
+    const n = await paysagePoser(o, paysage == null ? avant.paysage : paysage, details == null ? avant.details : details);
+    if (n) objets.notes = n;
+  }
   if (Object.keys(change).length || (densite != null && densite !== avant.densite)) rapide.decor = o.stage_id;
   objets.decor = await decorLire(o, objets.notes);
 }
@@ -1463,7 +1901,7 @@ async function arbresDenses(o) {
   else if (densite > 1) rapide.infos.push("Aucun arbre ajouté : l'appli n'en a pas trouvé de vrais près de cette route.");
 }
 function decorVue() {
-  const { config: c, support, aspect, densite } = objets.decor, box = [];
+  const { config: c, support, aspect, densite, toits, habite, essences, paysage, details } = objets.decor, box = [];
   const poser = (x) => rapideOser(async () => {
     await objetsEcrire("decor", x);
     rapideDessiner();
@@ -1490,15 +1928,27 @@ function decorVue() {
       el("h4", { textContent: "Arbres" }),
       choisir("Quantité", DENSITES, c.trees ? String(densite) : "0", (v) => poser(v === "0" ? { config: { trees: false } } : { config: { trees: true }, densite: +v })),
       choisir("Arbres lointains jusqu'à", metres([0, 100, 150, 200, 240], c.far_trees_m), String(c.far_trees_m), (v) => poser({ config: { far_trees_m: +v } })),
+      ...(c.trees ? [choisir("Essences", [["auto", "Vraies essences (carte des forêts, France)"], ["non", "Comme dans l'appli"]], essences, (v) => poser({ essences: v }))] : []),
       el("h4", { textContent: "Herbe, buissons et pierres" }),
       choisir("Quantité", HERBES, c.ground_cover ? c.grass_density : "aucune", (v) => poser({ config: v === "aucune" ? { ground_cover: false } : { ground_cover: true, grass_density: v } })),
       ...(c.ground_cover ? [choisir("Jusqu'à", metres([6, 12, 25, 50], c.cover_band_m), String(c.cover_band_m), (v) => poser({ config: { cover_band_m: +v } }))] : []),
       el("h4", { textContent: "Maisons" }),
       cocher("Placer les vraies maisons", c.buildings, (buildings) => poser({ config: { buildings } })),
+      ...(c.buildings ? [choisir("Façades et toits", MAISONS_TOITS, toits, (v) => poser({ toits: v }))] : []),
+      cocher("Bord de route habité, inventé près des vraies maisons : murets, poteaux, voitures garées, bornes, herbes sèches", habite, (v) => poser({ habite: v })),
       choisir("Arbres proches et maisons jusqu'à", metres([15, 30, 60, 100, 150, 250], c.max_distance_m), String(c.max_distance_m), (v) => poser({ config: { max_distance_m: +v } })),
       choisir("Style des maisons et des arbres", [["auto", "Selon le pays"], ...RAPIDE_REGIONS.slice(1)], c.palette, (palette) => poser({ config: { palette } })));
+  box.push(
+    el("h4", { textContent: "Détails en plus" }),
+    choisir("Quantité", DETAILS, String(details), (v) => poser({ details: +v })),
+    rtexte(`${paysageFrance() ? "Vrais bois et vrais champs sur les collines, " : ""}rochers et buissons dans les talus, feuilles et pierres au bord de la route, volets et gouttières. Dans le jeu seulement, pas dans la vue 3D.`, "muted small"));
+  if (paysageFrance())
+    box.push(
+      el("h4", { textContent: "Paysage au loin" }),
+      choisir("Routes et bâtiments jusqu'à", PAYSAGE_LOIN, String(paysage), (v) => poser({ paysage: +v })),
+      rtexte("Les vrais bâtiments et les vraies routes de l'IGN, plus loin que ceux du bord de route. Ils apparaissent dans le jeu, pas dans la vue 3D.", "muted small"));
   box.push(el("h4", { textContent: "Sol" }), choisir("Aspect", SOLS_ASPECT.slice(1), aspect, (v) => poser({ sol: v })));
-  const lourd = c.enabled && (c.grass_density === "dense" || c.cover_band_m > 25 || c.max_distance_m > 100 || densite > 1.25);
+  const lourd = c.enabled && (c.grass_density === "dense" || c.cover_band_m > 25 || c.max_distance_m > 100 || densite > 1.25 || paysage > 1000 || details > 1);
   box.push(rtexte(`${lourd ? "Réglages lourds : le jeu peut ralentir. " : ""}Le décor change après « Appliquer et regénérer ».${densite < 1 && c.trees ? " La vue 3D montre encore tous les arbres : ils sont enlevés à l'installation." : ""}`, "muted small"));
   return box;
 }
@@ -1603,9 +2053,15 @@ async function prolongeBords(o, { de, vers, start, end }) {
 // un repère de revêtement vaut jusqu'au suivant ; le premier est au début du tracé
 const SOLS = [
   ["s-asphalte", "Asphalte", "#546e7a", "sol", "TarmacSmooth"],
+  ["s-asphalte-use", "Asphalte usé", "#78909c", "sol", "TarmacSmooth montecarlo"],
+  ["s-asphalte-sombre", "Asphalte sombre", "#37474f", "sol", "TarmacSmooth alsace_dark"],
+  ["s-asphalte-vieux", "Asphalte vieilli", "#a1887f", "sol", "TarmacSmooth greece"],
   ["s-ferme", "Gravier ferme", "#d7b56d", "sol", "GravelHard"],
   ["s-meuble", "Gravier meuble", "#fbc02d", "sol", "GravelFine"],
-  ["s-terre", "Terre", "#8d5a34", "sol", "GravelHard dirt"],
+  ["s-terre", "Terre claire", "#8d5a34", "sol", "GravelHard dirt"],
+  ["s-terre-cailloux", "Terre caillouteuse", "#a47c52", "sol", "GravelHard dirt_stony"],
+  ["s-terre-brune", "Terre brune", "#5d4037", "sol", "GravelHard dirt_dark"],
+  ["s-terre-rouge", "Terre rouge", "#b0452c", "sol", "GravelHard dirt_red"],
 ];
 const objetsSol = (id) => SOLS.some((x) => x[0] === id);
 const solsMot = (x) => [x.surface, x.look].filter(Boolean).join(" ");
@@ -2702,7 +3158,7 @@ async function rapideOutil(quoi) {
 }
 // ---------- une nouvelle version ----------
 // Lue sur GitHub à l'ouverture, puis toutes les heures. Rien ne se télécharge sans un clic : maj.ps1 s'en charge.
-const MAJ_ICI = "1.1"; // comme version.txt
+const MAJ_ICI = "1.2"; // comme version.txt
 const MAJ_DEPOT = "CaptainGrosCHEH/ACRSimpleSpecialGenerator";
 const maj = { neuve: null, tard: "", dit: "", lancee: false };
 const majNumeros = (v) => (/^\d+(\.\d+){1,2}$/.test(v || "") ? v.split(".").map(Number) : null);
@@ -2979,11 +3435,22 @@ function rapideVueManque() {
   return box;
 }
 
+// une étape de l'installation qui plante laisse la spéciale telle quelle : le journal seul le disait
+const RAPIDE_ETAPES_PACK = { talus: "bord de route", "contrôle": "contrôle de la chaussée", maisons: "maisons", bord: "murets et poteaux", foret: "essences des arbres", paysage: "paysage au loin", horizon: "horizon", "détails": "détails du paysage" };
+function rapidePlantees(texte) {
+  const lignes = (texte == null ? ($("log") || {}).textContent || "" : texte).split("\n");
+  let de = -1;
+  lignes.forEach((l, i) => { if (/: spec\s*$/.test(l)) de = i; });
+  if (de < 0) return [];
+  return [...new Set(lignes.slice(de).map((l) => /^\s*(\S+) : (laissé tel quel|non fait) \(/.exec(l)).filter(Boolean).map((m) => RAPIDE_ETAPES_PACK[m[1]] || m[1]))];
+}
 function rapideVueFini() {
   const o = rapideSpeciale();
   const box = [el("h2", { textContent: `${rapide.nom} est prête` })];
   box.push(rtexte(rapide.installe ? "Elle est dans le menu du jeu. Elle se joue hors ligne." : "Elle est générée, mais pas encore dans le jeu."));
   if (rapide.infos.length) box.push(el("ul", { className: "rapide-aide" }, ...rapide.infos.map((n) => el("li", { textContent: n }))));
+  const plantees = rapidePlantees();
+  if (plantees.length) box.push(el("p", { className: "rapide-erreur", textContent: `Des corrections n'ont pas pu se faire à cette installation : ${plantees.join(", ")}. La spéciale roule, mais avec les défauts de l'appli. Copiez le journal (en haut à droite) et envoyez-le.` }));
   if (rapide.notes.length) box.push(el("ul", { className: "rapide-aide avis" }, ...rapide.notes.map((n) => el("li", { textContent: n }))));
   if (rapide.installe) box.push(rbouton("▶ Rouler dans le jeu", () => openTestPlay(o), { className: "primary rapide-gros" }));
   else

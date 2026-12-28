@@ -32,7 +32,9 @@ mise à jour de l'appli **officielle**, relancer `Installer.cmd`.
 - **Changer la route** : largeur, forme, revêtement par portion, départ et arrivée, prolongement, lignes peintes.
 - **Bosses** : ajouter dos d'âne, bosses et sauts ; aplanir celles qui n'existent pas en vrai.
 - **Objets** : murs, clôtures, glissières, spectateurs, panneaux, véhicules, ensembles tout prêts, avec tailles et couleurs.
-- **Décor** : qualité, quantité d'arbres et d'herbe, maisons, sol.
+- **Décor** : qualité, quantité d'arbres et d'herbe, maisons, sol, 11 revêtements de route.
+- **Paysage** (France) : les vraies essences d'arbres, des maisons de la région avec façades, volets et toits, la ville et
+  les routes au loin, de vrais bois et champs sur les collines, des rochers et des buissons dans les talus.
 - **Petite connexion** : reprise automatique après une coupure, et moins à télécharger si on veut.
 - **Importer / Exporter** : un rallye ou une spéciale en zip, ou un tracé GPX ou KML.
 
@@ -46,6 +48,8 @@ Le détail est dans [LISEZ-MOI.txt](LISEZ-MOI.txt).
 | `rapide.js` | le mode simple |
 | `fr/` | la traduction française |
 | `lignes.ps1`, `bosses.ps1` | à l'installation d'une spéciale : lignes, tailles, arbres, sol aplani, bosses |
+| `talus.ps1`, `maisons.ps1`, `bord.ps1`, `foret.ps1`, `paysage.ps1`, `details.ps1` | à l'installation d'une spéciale : bords de route, maisons, arbres, paysage |
+| `facades/` | les images des murs, des toits et des routes au loin |
 | `maj.ps1`, `version.txt`, `nouveautes.json` | la mise à jour en un clic |
 | `partage.ps1`, `Importer-un-rallye.cmd`, `Exporter-un-rallye.cmd` | importer et exporter |
 
@@ -56,5 +60,7 @@ Le détail est dans [LISEZ-MOI.txt](LISEZ-MOI.txt).
 - Les spéciales utilisent des données ouvertes (IGN, OpenStreetMap et d'autres) : si vous en partagez une, gardez son
   `CREDITS.md` et citez ACR Map Generator, comme ses [conditions](https://github.com/icq4ever/ACRMapGenerator/blob/main/TERMS.md)
   le demandent.
+- Images de `facades/` : faites à partir de photos d'[ambientCG](https://ambientcg.com) (CC0).
+- Bâtiments, forêts et champs : IGN (BD TOPO, BD Forêt) et ASP/IGN (RPG), licence Etalab 2.0.
 - Jeu hors ligne uniquement. Assetto Corsa Rally est une marque de ses propriétaires ; ce projet ne leur est pas affilié,
   pas plus qu'à icq4ever.
