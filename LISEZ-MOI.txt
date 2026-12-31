@@ -1,20 +1,26 @@
 ﻿ACR SIMPLE SPECIAL GENERATOR
 Le mode simple et le français pour ACR Map Generator, d'icq4ever. Ajout non
-officiel, basé sur sa version 0.13.0 (26 décembre 2026).
+officiel, fait pour sa version 0.15.1 (31 décembre 2026).
 
 INSTALLATION
-1. Installez l'appli officielle (fichier ...windows-x64-setup.exe) :
-   https://github.com/icq4ever/ACRMapGenerator/releases/latest
-2. Décompressez tout ce zip, puis double-cliquez sur Installer.cmd
+1. Décompressez tout ce zip, puis double-cliquez sur Installer.cmd
+2. S'il le faut, il télécharge ACR Map Generator 0.15.1 (137 Mo) sur la page
+   d'icq4ever et l'installe. Il montre d'abord ses conditions : tapez O pour
+   les accepter.
 3. Ouvrez « ACR Simple Special Generator » (bureau ou menu Démarrer) :
    Settings (en haut à droite) > Language > Français
 
 Quand une nouvelle version de cet ajout sort, l'appli le dit à l'accueil : cliquez sur
 « Mettre à jour ». Elle se ferme, s'installe et se rouvre. Rien ne part sans votre clic.
-Après une mise à jour de l'appli OFFICIELLE, relancez Installer.cmd :
-elle efface cet ajout. Les textes ajoutés depuis restent en anglais.
+L'appli officielle est mise à jour en même temps, à la version prévue. Ne la mettez pas
+à jour vous-même : cela efface cet ajout. Si c'est fait, relancez Installer.cmd.
 Pour le retirer, réinstallez l'appli et supprimez les deux raccourcis.
 Le titre de la fenêtre reste « ACR Map Generator » : il est dans le programme.
+
+NOUVEAU AVEC LA 0.15.1
+Des spectateurs qui bougent et qu'on entend, des herbes hautes dans les champs, une vue
+3D avec les vraies textures du jeu. Une spéciale déjà faite les reçoit avec « Modifier »,
+puis « Appliquer et regénérer ».
 
 CRÉER UNE SPÉCIALE (mode simple, celui qui s'ouvre au démarrage)
 1. Donnez un nom, choisissez le pays, cliquez sur « Placer les points sur la carte ».
@@ -107,6 +113,7 @@ clic droit ou Échap. Les lignes ne se peignent que sur l'asphalte.
 - Onglet Décor : la qualité (Léger, Normal, Beau) règle tout d'un coup ; ou
   bien la quantité d'arbres et d'herbe, jusqu'où, les maisons et le sol, un par
   un. Plus il y en a, plus c'est lourd. À la création, c'est dans Options.
+  « Herbes hautes dans les champs et les prés » : coupé en Léger.
 « Montrer les vraies photos » affiche les photos de rue libres de Panoramax.
 Beaucoup de petites routes n'en ont pas.
 
@@ -146,7 +153,9 @@ Le bouton « Mode avancé » rend toutes les étapes de l'appli d'origine.
 BON À SAVOIR
 - Restent en anglais : le journal, le nom des étapes techniques, certains
   messages d'erreur et les notes dites par le copilote.
-- Jeu hors ligne uniquement. Si vous partagez une spéciale, gardez son CREDITS.md.
+- Jeu hors ligne uniquement. Si vous partagez une spéciale, gardez son CREDITS.md et
+  citez « Made with ACR Map Generator » avec son lien. Ses conditions interdisent de
+  partager les fichiers du jeu (.pak, .ucas, .utoc) : partagez le rallye exporté.
 
 Bâtiments, forêts et champs : IGN, BD TOPO et BD Forêt ; ASP/IGN, RPG (Etalab 2.0).
 Photos des murs, toits et routes au loin : ambientCG.com (CC0).

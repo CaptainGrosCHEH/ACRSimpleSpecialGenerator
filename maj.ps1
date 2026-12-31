@@ -7,7 +7,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $depot = "CaptainGrosCHEH/ACRSimpleSpecialGenerator"
 $annonce = "https://raw.githubusercontent.com/$depot/main/nouveautes.json"; $zip = "https://codeload.github.com/$depot/zip/refs/heads/main"
 if ($env:ACR_SSG_ESSAI) { $annonce = "$env:ACR_SSG_ESSAI/nouveautes.json"; $zip = "$env:ACR_SSG_ESSAI/pack.zip" }   # les essais
-$pieces = @("installer.ps1", "rapide.js", "bosses.ps1", "lignes.ps1", "maisons.ps1", "foret.ps1", "bord.ps1", "paysage.ps1", "talus.ps1", "details.ps1", "facades/grange.dds", "partage.ps1", "maj.ps1", "version.txt", "fr/app.json")
+$pieces = @("installer.ps1", "rapide.js", "bosses.ps1", "lignes.ps1", "maisons.ps1", "foret.ps1", "bord.ps1", "paysage.ps1", "talus.ps1", "details.ps1", "facades/grange.dds", "partage.ps1", "maj.ps1", "version.txt", "fr/app.json", "officiel.ps1", "officiel.json")
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("acrssg-" + [Guid]::NewGuid().ToString("N"))
 $exe = $null; $code = 0
 function Lire([string]$f) { if (Test-Path -LiteralPath $f) { ([IO.File]::ReadAllText($f)).Trim() } else { "" } }

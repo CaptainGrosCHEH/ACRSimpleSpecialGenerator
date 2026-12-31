@@ -7,7 +7,7 @@ C'est une surcouche **non officielle** pour [ACR Map Generator](https://github.c
 qui fait tout le travail de fond (relief, route, fabrication du mod). Elle y ajoute le français et un « mode simple ».
 Le « Mode avancé » rend l'appli d'origine.
 
-> Fait pour la version **0.13.0** d'ACR Map Generator, sous Windows. Projet jeune : les fonctions les plus récentes ont
+> Fait pour la version **0.15.1** d'ACR Map Generator, sous Windows. Projet jeune : les fonctions les plus récentes ont
 > été essayées en simulation, pas toutes dans le jeu. Signalez ce qui cloche dans les *Issues*, avec le texte du Journal.
 
 ![Le mode simple : la spéciale sur la carte, avec ses arbres, ses objets et les outils pour la modifier](images/carte.jpg)
@@ -16,14 +16,14 @@ Le « Mode avancé » rend l'appli d'origine.
 
 ## Installer
 
-1. Installer l'appli officielle, version 0.13.0 :
-   [ses versions](https://github.com/icq4ever/ACRMapGenerator/releases) (fichier `...windows-x64-setup.exe`).
-2. Ici : bouton vert **Code** > **Download ZIP**, puis tout décompresser.
-3. Double-cliquer sur `Installer.cmd`.
-4. Ouvrir **ACR Simple Special Generator** (bureau ou menu Démarrer), puis Settings > Language > Français.
+1. Ici : bouton vert **Code** > **Download ZIP**, puis tout décompresser.
+2. Double-cliquer sur `Installer.cmd`. Il télécharge aussi l'appli officielle 0.15.1 sur
+   [la page d'icq4ever](https://github.com/icq4ever/ACRMapGenerator/releases) si elle manque ou si elle est plus
+   ancienne, montre ses conditions d'utilisation et l'installe après votre accord.
+3. Ouvrir **ACR Simple Special Generator** (bureau ou menu Démarrer), puis Settings > Language > Français.
 
-Quand une nouvelle version sort, l'appli le dit à l'accueil et s'en charge en un clic (à partir de la 1.1). Après une
-mise à jour de l'appli **officielle**, relancer `Installer.cmd`.
+Quand une nouvelle version sort, l'appli le dit à l'accueil et s'en charge en un clic (à partir de la 1.1), l'appli
+**officielle** comprise. Une mise à jour de l'appli officielle faite à la main efface cet ajout : relancer `Installer.cmd`.
 
 ## Ce que ça fait
 
@@ -44,7 +44,8 @@ Le détail est dans [LISEZ-MOI.txt](LISEZ-MOI.txt).
 
 | Fichier | Rôle |
 |---|---|
-| `Installer.cmd`, `installer.ps1` | ajoutent le tout à l'appli déjà installée |
+| `Installer.cmd`, `installer.ps1` | ajoutent le tout à l'appli officielle |
+| `officiel.ps1`, `officiel.json` | installent la bonne version de l'appli officielle, après vérification du fichier |
 | `rapide.js` | le mode simple |
 | `fr/` | la traduction française |
 | `lignes.ps1`, `bosses.ps1` | à l'installation d'une spéciale : lignes, tailles, arbres, sol aplani, bosses |

@@ -1772,11 +1772,11 @@ async function rallyeChanger(x, faire) {
 }
 const rallyeTourner = (de) => rallyeChanger(objets.touche.quoi.rallye, (l) => rally.turnedGroup(l, rallyeCentre(objets.touche.quoi.rallye), de));
 // ---------- la qualité du décor et le sol ----------
-const QUALITES = [ // herbe (m du bord, densité), arbres et maisons proches, arbres lointains
-  ["eco", "Petite connexion (moins à télécharger)", { ground_cover: true, grass_density: "sparse", cover_band_m: 6, max_distance_m: 30, far_trees_m: 0 }],
-  ["leger", "Léger (PC modeste)", { ground_cover: true, grass_density: "sparse", cover_band_m: 6, max_distance_m: 30, far_trees_m: 100 }],
-  ["normal", "Normal", { ground_cover: true, grass_density: "normal", cover_band_m: 12, max_distance_m: 60, far_trees_m: 100 }],
-  ["beau", "Beau (plus lourd)", { ground_cover: true, grass_density: "dense", cover_band_m: 25, max_distance_m: 100, far_trees_m: 240 }],
+const QUALITES = [ // herbe (m du bord, densité), arbres et maisons proches, arbres lointains, herbes hautes dans les champs
+  ["eco", "Petite connexion (moins à télécharger)", { ground_cover: true, grass_density: "sparse", cover_band_m: 6, max_distance_m: 30, far_trees_m: 0, fill_green_fields: false, fill_ripe_fields: false }],
+  ["leger", "Léger (PC modeste)", { ground_cover: true, grass_density: "sparse", cover_band_m: 6, max_distance_m: 30, far_trees_m: 100, fill_green_fields: false, fill_ripe_fields: false }],
+  ["normal", "Normal", { ground_cover: true, grass_density: "normal", cover_band_m: 12, max_distance_m: 60, far_trees_m: 100, fill_green_fields: true, fill_ripe_fields: true }],
+  ["beau", "Beau (plus lourd)", { ground_cover: true, grass_density: "dense", cover_band_m: 25, max_distance_m: 100, far_trees_m: 240, fill_green_fields: true, fill_ripe_fields: true }],
 ];
 const SOLS_ASPECT = [
   ["auto", "Selon la région (herbe sèche dans la moitié sud)"], ["ete", "Herbe sèche d'été"], ["photo", "Photo aérienne réelle"], ["alsace", "Textures du jeu : Alsace"],
@@ -1819,7 +1819,7 @@ async function solTalus(o) {
   if (Object.keys(x).length) await api("set_native_ground", o.label, x);
 }
 // ---------- l'onglet Décor ----------
-const DECOR_CLES = ["enabled", "trees", "buildings", "ground_cover", "grass_density", "cover_band_m", "max_distance_m", "far_trees_m", "palette"];
+const DECOR_CLES = ["enabled", "trees", "buildings", "ground_cover", "grass_density", "cover_band_m", "max_distance_m", "far_trees_m", "palette", "fill_green_fields", "fill_ripe_fields"];
 const ARBRES_NOM = "Arbres (mode simple)";
 const DENSITES = [["0", "Aucun"], ["0.25", "Très peu (un quart)"], ["0.5", "Peu (la moitié)"], ["0.75", "Un peu moins (trois quarts)"], ["1", "Comme en vrai"], ["1.25", "Un peu plus (+25 %)"], ["1.5", "Plus (+50 %)"], ["2", "Deux fois plus"]];
 const HERBES = [["aucune", "Aucune (ni buissons ni pierres)"], ["sparse", "Peu"], ["normal", "Normale"], ["dense", "Dense"]];
@@ -1931,7 +1931,8 @@ function decorVue() {
       ...(c.trees ? [choisir("Essences", [["auto", "Vraies essences (carte des forêts, France)"], ["non", "Comme dans l'appli"]], essences, (v) => poser({ essences: v }))] : []),
       el("h4", { textContent: "Herbe, buissons et pierres" }),
       choisir("Quantité", HERBES, c.ground_cover ? c.grass_density : "aucune", (v) => poser({ config: v === "aucune" ? { ground_cover: false } : { ground_cover: true, grass_density: v } })),
-      ...(c.ground_cover ? [choisir("Jusqu'à", metres([6, 12, 25, 50], c.cover_band_m), String(c.cover_band_m), (v) => poser({ config: { cover_band_m: +v } }))] : []),
+      ...(c.ground_cover ? [choisir("Jusqu'à", metres([6, 12, 25, 50], c.cover_band_m), String(c.cover_band_m), (v) => poser({ config: { cover_band_m: +v } })),
+        cocher("Herbes hautes dans les champs et les prés", c.fill_green_fields && c.fill_ripe_fields, (v) => poser({ config: { fill_green_fields: v, fill_ripe_fields: v } }))] : []),
       el("h4", { textContent: "Maisons" }),
       cocher("Placer les vraies maisons", c.buildings, (buildings) => poser({ config: { buildings } })),
       ...(c.buildings ? [choisir("Façades et toits", MAISONS_TOITS, toits, (v) => poser({ toits: v }))] : []),
@@ -3158,7 +3159,7 @@ async function rapideOutil(quoi) {
 }
 // ---------- une nouvelle version ----------
 // Lue sur GitHub à l'ouverture, puis toutes les heures. Rien ne se télécharge sans un clic : maj.ps1 s'en charge.
-const MAJ_ICI = "1.2"; // comme version.txt
+const MAJ_ICI = "1.3"; // comme version.txt
 const MAJ_DEPOT = "CaptainGrosCHEH/ACRSimpleSpecialGenerator";
 const maj = { neuve: null, tard: "", dit: "", lancee: false };
 const majNumeros = (v) => (/^\d+(\.\d+){1,2}$/.test(v || "") ? v.split(".").map(Number) : null);
@@ -3200,7 +3201,7 @@ function majVue() {
     maj.neuve.quoi ? rtexte(maj.neuve.quoi, "small") : null,
     ...(maj.lancee
       ? [rtexte("Une fenêtre s'ouvre : elle télécharge, ferme l'appli, l'installe et la rouvre. Si on vous demande d'ouvrir PowerShell, acceptez.", "small"), rtexte("Rien ne s'ouvre ?", "muted small"), aLaMain]
-      : [rtexte("L'appli se fermera, puis se rouvrira. Vos rallyes ne bougent pas.", "muted small"),
+      : [rtexte("L'appli se fermera, puis se rouvrira. ACR Map Generator est mis à jour aussi s'il le faut. Vos rallyes ne bougent pas.", "muted small"),
         el("div", { className: "rapide-rang" }, rbouton("Mettre à jour", rapideOser(majLancer), { className: "primary" }), rbouton("Plus tard", () => {
           maj.tard = maj.neuve.version;
           rapideDessiner();
@@ -3574,7 +3575,9 @@ body:not(.rapide) #rapide { display: none; }
 const NOM = "ACR Simple Special Generator";
 function nommer(e) {
   const poser = () => {
-    if (!e.textContent.includes(NOM)) e.textContent = e.textContent.replace("ACR Map Generator", NOM);
+    // n'écrire que si le nom y est : écrire à chaque fois relançait cette fonction sans fin
+    const voulu = e.textContent.replace(/ACR ?Map ?Generator/, NOM);
+    if (voulu !== e.textContent) e.textContent = voulu;
   };
   new MutationObserver(poser).observe(e, { childList: true, characterData: true, subtree: true });
   poser();

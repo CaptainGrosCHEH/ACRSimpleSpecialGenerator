@@ -1,4 +1,4 @@
-﻿# ACR Simple Special Generator : ajoute le français et le mode simple à ACR Map Generator (appli officielle déjà installée).
+﻿# ACR Simple Special Generator : installe ou met à jour ACR Map Generator (l'appli officielle), puis lui ajoute le mode simple.
 # Copie les textes français et rapide.js dans l'appli, et les déclare dans i18n.js et index.html. Ne touche ni au jeu ni aux projets.
 param([string]$Dossier = "")
 $ErrorActionPreference = "Stop"
@@ -13,18 +13,21 @@ function Trouver-Web([string]$base) {
 
 try {
     $source = Join-Path $PSScriptRoot "fr"
-    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maisons.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "foret.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "bord.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "paysage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "talus.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "details.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "facades/grange.dds")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maj.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "version.txt"))) {
+    if (-not (Test-Path (Join-Path $source "app.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "rapide.js")) -or -not (Test-Path (Join-Path $PSScriptRoot "bosses.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maisons.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "foret.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "bord.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "paysage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "talus.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "details.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "facades/grange.dds")) -or -not (Test-Path (Join-Path $PSScriptRoot "lignes.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "partage.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "maj.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "officiel.ps1")) -or -not (Test-Path (Join-Path $PSScriptRoot "officiel.json")) -or -not (Test-Path (Join-Path $PSScriptRoot "version.txt"))) {
         throw "Il manque des fichiers du pack. Décompressez d'abord tout le zip, puis relancez."
     }
 
-    if (-not $Dossier) { $Dossier = Join-Path $env:LOCALAPPDATA "Programs\ACR Map Generator" }
-    $web = Trouver-Web $Dossier
-    if (-not $web) {
-        Write-Host "ACR Map Generator est introuvable dans : $Dossier"
-        $Dossier = (Read-Host "Collez le chemin de son dossier d'installation").Trim('"', ' ')
-        if ($Dossier) { $web = Trouver-Web $Dossier }
-        if (-not $web) { throw "ACR Map Generator est introuvable. Installez-le d'abord, puis relancez." }
+    if (-not $Dossier) {
+        $Dossier = Join-Path $env:LOCALAPPDATA "Programs\ACR Map Generator"
+        # installée ailleurs : Windows sait où
+        $la = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ACRMapGenerator" -ErrorAction SilentlyContinue).InstallLocation
+        if ($la -and (Test-Path -LiteralPath (Join-Path $la "ACRMapGenerator.exe"))) { $Dossier = $la }
     }
+    . (Join-Path $PSScriptRoot "officiel.ps1")
+    Preparer-Officiel $Dossier
+    Fermer-Appli
+    $web = Trouver-Web $Dossier
+    if (-not $web) { throw "ACR Map Generator est introuvable dans : $Dossier. Installez-le depuis https://github.com/icq4ever/ACRMapGenerator/releases, puis relancez." }
 
     $js = Join-Path $web "i18n.js"
     $cible = Join-Path $web "locales/fr"
@@ -125,7 +128,7 @@ try {
     }
 
     Write-Host "ACR Simple Special Generator est installé." -ForegroundColor Green
-    Write-Host "Fermez l'appli si elle est ouverte, puis ouvrez-la avec le raccourci « ACR Simple Special Generator » : elle s'ouvre en mode simple."
+    Write-Host "Ouvrez l'appli avec le raccourci « ACR Simple Special Generator » : elle s'ouvre en mode simple."
     Write-Host "Pour le français partout : Settings (en haut à droite) > Language > Français."
 }
 catch {

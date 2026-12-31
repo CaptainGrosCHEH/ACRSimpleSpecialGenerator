@@ -1,0 +1,7 @@
+{
+ "version": "0.15.1",
+ "url": "https://github.com/icq4ever/ACRMapGenerator/releases/download/v0.15.1/ACRMapGenerator-0.15.1-windows-x64-setup.exe",
+ "octets": 143503152,
+ "sha256": "bae956d301142437c9388c97c44c329b37cfda683ee5fc33c4fcb81745011fad",
+ "conditions": "https://github.com/icq4ever/ACRMapGenerator/blob/v0.15.1/TERMS.md"
+}
